@@ -40,7 +40,7 @@ test('provider and repair category filters combine with search and stage chips f
   assert.deepEqual(breakdownBoardRows(rows,{...base,stage:'readyForTotals'}).map(x=>x.id),[9,5]);
   assert.deepEqual(breakdownBoardRows(rows,{...base,stage:'onlocation'}).map(x=>x.id),[6],'On Location excludes the separate review queue');
 });
-test('newest follows original report time; provider and category sorts group correctly and place unassigned last',()=>{
+test('newest follows breakdown number; provider and category sorts group correctly and place unassigned last',()=>{
   assert.deepEqual(breakdownBoardRows(rows,base).map(x=>x.id),[9,8,7,6,5]);
   assert.deepEqual(breakdownBoardRows(rows,{...base,sort:'provider'}).map(x=>x.id),[8,5,6,9,7]);
   assert.deepEqual(breakdownBoardRows(rows,{...base,sort:'providerCategory'}).map(x=>x.id),[8,5,6,9,7]);
@@ -67,6 +67,6 @@ test('rolling detection and later updates never promote older breakdowns in newe
   const shuffled=[flagged,rows[4],rows[0],rows[2],rows[1]];
   assert.deepEqual(breakdownBoardRows(shuffled,base).map(x=>x.id),[9,8,7,6,5]);
   assert.deepEqual(breakdownBoardRows(shuffled,{...base,stage:'geotabRolling'}).map(x=>x.id),[6]);
-  const sameTime={...rows[1],created_at:rows[0].created_at};
+  const sameTime={...rows[1],created_at:'2026-11-21 12:00:00'};
   assert.deepEqual(breakdownBoardRows([sameTime,rows[0]],base).map(x=>x.id),[9,8]);
 });
