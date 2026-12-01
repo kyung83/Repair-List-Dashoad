@@ -163,7 +163,8 @@ test('Sold archives equipment and ends live tracking, retaining historic repairs
   await assert.rejects(act('mark_sold',{salePrice:'13000',saleDate:'2026-10-13',confirmSaleFinal:true}),/Remove the truck from the road/);
   await act('remove_from_road',{confirmDriverRelease:true});
   await assert.rejects(act('mark_sold',{salePrice:'-100',saleDate:'2026-10-13',confirmSaleFinal:true}),/Enter dollars|sale price/);
-  await assert.rejects(act('mark_sold',{salePrice:'13000',saleDate:'2026-12-01',confirmSaleFinal:true}),/future/);
+  const futureSaleDate=new Date(Date.now()+7*86400000).toISOString().slice(0,10);
+  await assert.rejects(act('mark_sold',{salePrice:'13000',saleDate:futureSaleDate,confirmSaleFinal:true}),/future/);
   await assert.rejects(act('mark_sold',{salePrice:'13000',saleDate:'2026-10-13'}),/Confirm the sale is final/);
   await act('mark_sold',{salePrice:'13000.50',saleDate:'2026-10-13',buyer:'Fleet Buyer',confirmSaleFinal:true,expectedVersion:2});
   const s=snapshot(sqlite);
