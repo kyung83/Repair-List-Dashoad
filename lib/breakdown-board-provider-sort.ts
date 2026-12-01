@@ -9,7 +9,7 @@ export const UNASSIGNED_PROVIDER='__unassigned__';
 export type BoardRow={
   id:number;stage:number;status:string;unit:string;driver_name:string;city:string;state:string;
   repair_category:string;repair_needed:string|null;description:string;
-  service_provider:string|null;eta:string|null;created_at:string;updated_at:string;geotab_rolling_review_at?:string|null;
+  service_provider:string|null;eta:string|null;updated_at:string;geotab_rolling_review_at?:string|null;
 };
 export type BoardFilters={
   stage:BoardStageFilter;
@@ -55,7 +55,7 @@ export function breakdownBoardRows<T extends BoardRow>(rows:readonly T[],filters
     if(!query)return true;
     return [row.id,row.unit,row.driver_name,row.city,row.state,row.repair_category,row.repair_needed,row.description,row.service_provider,row.eta].join(' ').toLowerCase().includes(query);
   });
-  if(filters.sort==='newest')return shown.sort((a,b)=>b.created_at.localeCompare(a.created_at)||b.id-a.id); // Original report time; status and updates never reorder the queue.
+  if(filters.sort==='newest')return shown.sort((a,b)=>b.id-a.id); // Highest breakdown number first; status and updates never reorder the queue.
   return shown.sort((a,b)=>{
     const byProvider=compareEmptyLast(provider(a),provider(b));
     const byCategory=compareEmptyLast(category(a),category(b));
