@@ -55,7 +55,7 @@ export function breakdownBoardRows<T extends BoardRow>(rows:readonly T[],filters
     if(!query)return true;
     return [row.id,row.unit,row.driver_name,row.city,row.state,row.repair_category,row.repair_needed,row.description,row.service_provider,row.eta].join(' ').toLowerCase().includes(query);
   });
-  if(filters.sort==='newest')return shown.sort((a,b)=>Number(Boolean(b.geotab_rolling_review_at))-Number(Boolean(a.geotab_rolling_review_at))); // Prioritize Geotab review, then preserve server order.
+  if(filters.sort==='newest')return shown.sort((a,b)=>b.id-a.id); // Highest breakdown number first; status and updates never reorder the queue.
   return shown.sort((a,b)=>{
     const byProvider=compareEmptyLast(provider(a),provider(b));
     const byCategory=compareEmptyLast(category(a),category(b));
