@@ -1,0 +1,9 @@
+"use client";
+import {useEffect,useState} from "react";
+type Row={equipment_id:number;rule_id:number;unit:string;item_name:string;group_name:string;status:string;milesRemaining:number|null;daysRemaining:number|null;missing:boolean};
+export default function TuneupOpportunities({equipmentId}:{equipmentId?:number}){
+ const [rows,setRows]=useState<Row[]>([]),[state,setState]=useState("Loading tune-up recommendations…");
+ useEffect(()=>{let alive=true;void fetch("/api/tuneup-due",{cache:"no-store"}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.error||"Tune-up recommendations unavailable");if(alive){setRows(d.rows);setState("");}}).catch(e=>{if(alive)setState(String(e.message||e));});return()=>{alive=false};},[]);
+ const visible=rows.filter(r=>(equipmentId===undefined||r.equipment_id===equipmentId)&&(r.status==="Due / overdue"||r.status==="Due soon")).sort((a,b)=>Number(b.status==="Due / overdue")-Number(a.status==="Due / overdue")||a.unit.localeCompare(b.unit,undefined,{numeric:true}));
+ return <section style={{border:"1px solid #a8b3be",borderRadius:10,padding:12,margin:"12px 0"}}><strong>Tune-up opportunities ({visible.length})</strong><p>Recommendations only — not work orders. Review existing repairs before scheduling.</p>{state?<p role="status">{state}</p>:visible.length===0?<p>No due or upcoming configured tune-ups.</p>:<div style={{display:"grid",gap:8,maxHeight:320,overflowY:"auto"}}>{visible.map(r=><div key={r.equipment_id+":"+r.rule_id} style={{borderTop:"1px solid #a8b3be",paddingTop:8}}><strong>{r.unit} — {r.item_name}</strong><div>{r.group_name} · {r.status}{r.milesRemaining!==null?" · "+r.milesRemaining.toLocaleString()+" mi remaining":""}{r.daysRemaining!==null?" · "+r.daysRemaining+" days remaining":""}</div>{r.missing&&<small>Some baseline information is missing; verify before scheduling.</small>}</div>)}</div>}<a href="/tuneup-due">Open tune-up dashboard</a></section>;
+}
