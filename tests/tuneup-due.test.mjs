@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {calculateTuneupDue as calc} from '../lib/tuneup-due.mjs';
+const rule={mileage_interval:10000,time_interval_days:30,warning_miles:1000,warning_days:5};
+const base={mileage:100000,service_date:'2026-01-01'};
+test('mileage first is due even when date is current',()=>assert.equal(calc(rule,base,110000,'2026-01-02').status,'Due / overdue'));
+test('time first is due even when mileage is current',()=>assert.equal(calc(rule,base,100001,'2026-02-01').status,'Due / overdue'));
+test('warning from either interval',()=>assert.equal(calc(rule,base,109000,'2026-01-02').status,'Due soon'));
+test('current when both are outside warning',()=>assert.equal(calc(rule,base,101000,'2026-01-02').status,'Current'));
+test('missing baseline is not current',()=>assert.equal(calc(rule,null,100001,'2026-01-02').status,'Needs baseline'));
+test('known due trigger still shown with missing other dimension',()=>assert.equal(calc(rule,{mileage:100000},110000,'2026-01-02').status,'Due / overdue'));
+test('odometer regression cannot calculate mileage due',()=>assert.equal(calc(rule,base,99999,'2026-01-02').status,'Needs baseline'));
+test('mileage-only does not require date',()=>assert.equal(calc({...rule,time_interval_days:null},{mileage:100000},101000,'2026-01-02').status,'Current'));
+test('invalid and future dates are not baselines',()=>{for(const service_date of ['2026-02-30','2026-12-01'])assert.equal(calc({...rule,mileage_interval:null},{service_date},null,'2026-01-02').status,'Needs baseline');});
