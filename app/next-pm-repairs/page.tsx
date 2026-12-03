@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import MaintenanceTabs from "../maintenance-tabs";
+import TuneupOpportunities from "../tuneup-opportunities";
 
 type EventType="pm"|"annual";
 type Equipment={id:number;unit:string;location:string;driver:string};
@@ -22,6 +23,7 @@ export default function PlannedRepairsPage(){
   <MaintenanceTabs />
   <p className="easy-eyebrow">OFFICE / DRIVER REQUESTS</p><h1 className="easy-title">Planned Repairs</h1><p className="easy-subtitle">When someone calls about work that can wait, put it here. Pick the unit and whether it belongs on the next PM or next Annual.</p>
   {message&&<div className="easy-notice">{message}</div>}
+  <TuneupOpportunities />
   <section className="easy-card easy-card-body" style={{marginTop:18}}><h2 className="easy-section-title">Add a planned repair</h2><p className="easy-section-copy">Example: Unit 483 passenger mirror is loose — handle it at the next PM.</p>
    <div style={{marginTop:12,display:'grid',gridTemplateColumns:'minmax(180px,1fr) minmax(180px,1fr)',gap:10}}><label style={{display:'grid',gap:6,fontWeight:850}}>Unit<input className="easy-search-input" list="future-units" value={unit} onChange={e=>setUnit(e.target.value)} placeholder="Type unit number"/><datalist id="future-units">{(data?.equipment??[]).map(e=><option key={e.id} value={e.unit}>{e.location}{e.driver?` — ${e.driver}`:''}</option>)}</datalist></label><label style={{display:'grid',gap:6,fontWeight:850}}>When?<select className="easy-search-input" value={target} onChange={e=>setTarget(e.target.value as EventType)}><option value="pm">Next PM</option><option value="annual">Next Annual</option></select></label></div>
    <label style={{marginTop:10,display:'grid',gap:6,fontWeight:850}}>What needs repair?<textarea className="easy-note" value={description} onChange={e=>setDescription(e.target.value)} placeholder="Type what the caller or driver reported."/></label><div className="easy-actions" style={{marginTop:10}}><button className="easy-button orange" disabled={busy} onClick={()=>void add()}>{busy?'Saving…':'Save Planned Repair'}</button></div>
