@@ -82,7 +82,22 @@ export default function ShopPage(){
     if(!active||!sameUnit(active,repair)){setMessage("Finish the current unit before moving to another unit.");return}
     if(repair.id!==active.id)await action({action:"switchRepair",repairId:repair.id});
   }
-  async function repaired(repair:Repair){await action({action:"repairOutcome",repairId:repair.id,outcome:"repaired"})}
+  async function repaired(repair:Repair){
+    let evidence:Record<string,unknown>={};
+    try{
+      const response=await fetch("/api/tuneup-completion?repairId="+encodeURIComponent(repair.id),{cache:"no-store"});
+      const result=await response.json();
+      if(!response.ok)throw Error(result.error||"Unable to check tune-up requirements.");
+      if(result.required){
+        const date=window.prompt("Actual tune-up service date (YYYY-MM-DD)",result.today);
+        if(date===null)return;
+        const mileage=window.prompt("Actual service mileage (whole miles)");
+        if(mileage===null)return;
+        evidence={tuneupServiceDate:date,tuneupServiceMileage:mileage};
+      }
+    }catch(e){setMessage(e instanceof Error?e.message:String(e));return;}
+    await action({action:"repairOutcome",repairId:repair.id,outcome:"repaired",...evidence});
+  }
   async function doneForNow(){const result=await action({action:"doneUnit"});if(result){setHandoffOpen(false);setHandoffNote("");setHandoffTechId("")}}
   async function handoff(){
     const note=handoffNote.trim();
