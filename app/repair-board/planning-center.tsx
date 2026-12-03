@@ -1,6 +1,6 @@
 'use client';
 
-import {useCallback,useEffect,useMemo,useState,type CSSProperties} from 'react';
+import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties} from 'react';
 import RepairBoardAddRepair from './add-repair-form';
 import TuneupOpportunities from "../tuneup-opportunities";
 import RepairPhotoPreview from './repair-photo-preview';
@@ -160,6 +160,7 @@ export default function PlanningCenter(){
  const[outside,setOutside]=useState<OutsideDialog>(null);
  const[busy,setBusy]=useState('');
  const[message,setMessage]=useState('');
+ const linkedRepairOpened=useRef(false);
 
  const load=useCallback(async()=>{
   const extras=Promise.all([
@@ -178,7 +179,16 @@ export default function PlanningCenter(){
   setSync(yardResponse.ok?yard.sync||null:null);
  },[]);
  useEffect(()=>{void load().catch(error=>setMessage(error instanceof Error?error.message:'Planning Center could not be loaded.'));},[load]);
- useEffect(()=>{void getAssignedYard().then(({yard})=>{if(yard)setShop(yard);}).catch(()=>undefined);},[]);
+ useEffect(()=>{void getAssignedYard().then(({yard})=>{if(yard&&!new URLSearchParams(window.location.search).has('repairId'))setShop(yard);}).catch(()=>undefined);},[]);
+ useEffect(()=>{
+  if(!data||linkedRepairOpened.current)return;
+  linkedRepairOpened.current=true;
+  const requested=new URLSearchParams(window.location.search).get('repairId');
+  if(!requested||!/^repair-\d+$/.test(requested))return;
+  const repair=data.repairs.find(row=>row.id===requested);
+  if(!repair){setMessage('This repair is no longer on the active board. Check Completed Work or the unit history.');return;}
+  setShop('all');setAttention('all');setAssignee('all');setQ(repair.unit);setDetailKey(rowKey(repair));
+ },[data]);
  useEffect(()=>{
   const requested=new URLSearchParams(window.location.search).get('attention');
   if(requested==='geotab')setAttention('geotab');

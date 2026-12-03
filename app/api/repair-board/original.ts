@@ -564,6 +564,8 @@ export async function POST(request: Request) {
     return Response.json({ error:'Unknown repair-board action.' }, { status:400 });
   } catch (error) {
     console.error(JSON.stringify({ event:'repair_board_post_failed', error:String(error) }));
-    return Response.json({ error:error instanceof Error ? error.message : 'Repair-board change failed.' }, { status:400 });
+    const message=error instanceof Error ? error.message : 'Repair-board change failed.';
+    return Response.json({ error:message.includes('Tune-up completion requires')
+      ? 'Complete tune-up work from My Work and record the actual service date and mileage.' : message }, { status:400 });
   }
 }
