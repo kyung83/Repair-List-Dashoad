@@ -1,3 +1,4 @@
+import {runTuneupAutomation} from '../lib/tuneup-automation';
 /** Cloudflare Worker entry point for the Norlow repair and inventory application. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from 'vinext/server/image-optimization';
 import handler from 'vinext/server/app-router-entry';
@@ -385,6 +386,10 @@ const worker = {
       }
 
       console.log(JSON.stringify({ event: 'geotab_two_hour_sync', feed, recovery, mirror, fleet, dvir }));
+      try {
+        const tuneup=await runTuneupAutomation(env.DB);
+        console.log(JSON.stringify({event:'tuneup_automation_schedule',...tuneup}));
+      } catch(error){console.error(JSON.stringify({event:'tuneup_automation_schedule_failed',error:String(error)}));}
     }
   },
 };
