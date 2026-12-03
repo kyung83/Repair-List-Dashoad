@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import ModuleTabs from "../module-tabs";
+import TuneupComponentEditor from "./tuneup-component-editor";
 
 type EquipmentHistory = {
   repairs: number;
@@ -511,6 +512,7 @@ export default function EquipmentMasterPage() {
               <label><span>Make</span><input value={editing.make} onChange={(event) => setEditing({ ...editing, make: event.target.value })} /></label>
               <label><span>Model</span><input value={editing.model} onChange={(event) => setEditing({ ...editing, model: event.target.value })} /></label>
               <label className="wide"><span>Engine / motor</span><input value={editing.engine} onChange={(event) => setEditing({ ...editing, engine: event.target.value })} placeholder="Engine family, displacement, motor type, etc." /></label>
+              {editing.equipmentType==="truck"&&!editing.archived&&(editing.id!=null?<TuneupComponentEditor key={editing.id} equipmentId={editing.id}/>:<p className="wide">Save the new truck first, then reopen it to select tune-up component groups.</p>)}
               <label className="wide"><span>VIN / serial identity</span><input value={editing.vin} onChange={(event) => setEditing({ ...editing, vin: event.target.value.toUpperCase() })} /></label>
               <label><span>License plate</span><input value={editing.licensePlate} onChange={(event) => setEditing({ ...editing, licensePlate: event.target.value })} /></label>
               <label><span>Plate state</span><input value={editing.licenseState} onChange={(event) => setEditing({ ...editing, licenseState: event.target.value.toUpperCase() })} /></label>
