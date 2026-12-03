@@ -1,3 +1,4 @@
+import {prepareTuneupCompletion} from '@/lib/tuneup-completion';
 import { env } from 'cloudflare:workers';
 import {requireConfiguredSubcategoryBeforeLeavingWork} from '@/lib/repair-subcategories';
 import { isRepairTeamMember, activeRepairTeammates } from '@/lib/repair-team';
@@ -514,6 +515,7 @@ async function handleRepairOutcome(request:Request, body:Record<string,unknown>)
     }
   }
 
+  if (outcome === 'repaired') await prepareTuneupCompletion(env.DB,id,user.id,body);
   const stopped = await stopLaborSession(user,technician,id,true,body.notes);
   if (outcome !== 'repaired' && await activeRepairTeammates(env.DB,id,user.id)) {
     await repairJobEvent(id,user.id,technician.id,'team_member_stopped',
