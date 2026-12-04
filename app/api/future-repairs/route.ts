@@ -8,7 +8,7 @@ type FutureRow = {
   equipment_id: number;
   repair_id: number;
   description: string;
-  status: 'pending' | 'attached';
+  status: 'pending';
   target_event_type: EventType;
   target_repair_id: number | null;
   tagged_at: string;
@@ -44,6 +44,8 @@ function targetType(value: unknown): EventType {
 }
 
 async function loadData() {
+  // pm_next_repairs also holds active PM/Annual attachments. Planned Repairs
+  // shows only work still waiting for a visit, not existing visit attachments.
   const [equipment, actions, plannedParts, parts] = await Promise.all([
     env.DB.prepare(`
       SELECT id, unit, COALESCE(equipment_type,'other') AS equipment_type,
@@ -61,18 +63,25 @@ async function loadData() {
              COALESCE(target.title,'') AS target_title
       FROM pm_next_repairs n
       JOIN equipment e ON e.id = n.equipment_id
-      JOIN repairs r ON r.id = n.repair_id
+      JOIN repairs r ON r.id = n.repair_id AND r.equipment_id = n.equipment_id
       LEFT JOIN repairs target ON target.id = n.target_repair_id
-      WHERE n.status IN ('pending','attached') AND n.repair_id IS NOT NULL
+      WHERE n.status = 'pending' AND n.target_repair_id IS NULL AND n.repair_id IS NOT NULL
+        AND lower(COALESCE(r.status,'')) NOT LIKE '%complete%'
+        AND lower(COALESCE(r.status,'')) NOT LIKE '%cancel%'
       ORDER BY e.unit COLLATE NOCASE, n.tagged_at, n.id
     `).all<FutureRow>(),
     env.DB.prepare(`
       SELECT rpp.id, n.id AS action_id, rpp.part_id, p.part_number, p.description,
              rpp.quantity, rpp.used_quantity
       FROM pm_next_repairs n
+      JOIN equipment e ON e.id = n.equipment_id
+      JOIN repairs r ON r.id = n.repair_id AND r.equipment_id = n.equipment_id
       JOIN repair_planned_parts rpp ON rpp.repair_id = n.repair_id
       JOIN parts p ON p.id = rpp.part_id
-      WHERE n.status IN ('pending','attached') AND n.repair_id IS NOT NULL AND rpp.removed_at IS NULL
+      WHERE n.status = 'pending' AND n.target_repair_id IS NULL AND n.repair_id IS NOT NULL
+        AND lower(COALESCE(r.status,'')) NOT LIKE '%complete%'
+        AND lower(COALESCE(r.status,'')) NOT LIKE '%cancel%'
+        AND rpp.removed_at IS NULL
       ORDER BY n.id, rpp.id
     `).all<PlannedPartRow>(),
     env.DB.prepare(`
