@@ -44,7 +44,8 @@ test('roadside/other records are not treated as actual shop visits',async t=>{
  const f=setup(t);for(const source of ['roadside-breakdown','maintenance-action','tuneup']){
   const id=visit(f,source);const result=await offer(f.db,id,1);assert.equal(result.eligible,0);
  }
- assert.equal(getChild(f).length,0);
+ assert.equal(f.count('tuneup_repair_cycles'),0);
+ assert.equal(f.count('tuneup_shop_visit_links'),0);
 });
 test('unfinished tune-up requeues when manual repair closes, then reattaches to next PM with same repair ID',async t=>{
  const f=setup(t);const first=visit(f,'manual',7);await offer(f.db,first,7);
@@ -78,6 +79,9 @@ test('active tune-up labor blocks closing parent visit',async t=>{
 test('completed tune-up is not deferred and does not have its service baseline reset by parent close',async t=>{
  const f=setup(t);const parent=visit(f);await offer(f.db,parent,1);
  const child=getChild(f)[0];
+ f.sqlite.prepare('INSERT INTO repair_labor_timers(repair_id,user_id) VALUES(?,7)').run(child.id);
+ await f.prepareTuneupCompletion(f.db,child.id,7,{tuneupServiceDate:'2026-12-01',tuneupServiceMileage:'120000'});
+ f.sqlite.prepare('DELETE FROM repair_labor_timers WHERE repair_id=?').run(child.id);
  f.sqlite.prepare("UPDATE repairs SET status='Completed' WHERE id=?").run(child.id);
  f.sqlite.prepare("UPDATE repairs SET status='Completed' WHERE id=?").run(parent);
  assert.equal(getChild(f)[0].status,'Completed');
@@ -93,5 +97,5 @@ test('Repair Board dispatch runs capture only for actual shop actions, not a GET
  const source=readFileSync(new URL('../app/api/repair-board/route.ts',import.meta.url),'utf8');
  assert.match(source,/\['createRepair','createMaintenanceRepair','createDvirRepair'\]/);
  assert.match(source,/attachVisitTuneups\(request\.clone\(\),result\.repairId\)/);
- assert.doesNotMatch(source.slice(source.indexOf('export async function GET'),source.indexOf('export async function POST')),/offerTuneupsAtShopVisit/);
+ assert.doesNotMatch(source.slice(source.indexOf('export async function GET'),source.indexOf('async function attachVisitTuneups')),/offerTuneupsAtShopVisit/);
 });
