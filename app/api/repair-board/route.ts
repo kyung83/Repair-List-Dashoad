@@ -557,11 +557,12 @@ export async function POST(request: Request) {
     }
   }
 
+  const visitSessionRequest=request.clone();
   const response=await originalPOST(request);
   if(response.ok&&body&&['createRepair','createMaintenanceRepair','createDvirRepair'].includes(String(body.action??''))){
    try{
     const payload=await response.clone().json() as {ok?:boolean;repairId?:string};
-    if(payload.ok&&payload.repairId)await attachVisitTuneups(request.clone(),payload.repairId);
+    if(payload.ok&&payload.repairId)await attachVisitTuneups(visitSessionRequest,payload.repairId);
    }catch(error){console.error(JSON.stringify({event:'tuneup_visit_response_parse_failed',error:String(error)}));}
   }
   return response;
