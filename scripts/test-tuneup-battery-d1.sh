@@ -17,6 +17,7 @@ prelude="$tuneup_test_dir/prelude.sql"
 verify="$tuneup_test_dir/verify.sql"
 mkdir -p "$migrations"
 cp "$project_root/migrations/0187_tuneup_battery_components.sql" "$migrations/"
+cp "$project_root/migrations/0188_tuneup_fluid_components.sql" "$migrations/"
 
 # A fake database identifier and --local on every command keep this gate isolated.
 cat > "$config" <<CONFIG
@@ -54,41 +55,56 @@ for file in \
 done
 
 cat >> "$prelude" <<'SQL'
-INSERT INTO equipment(id,unit,current_mileage) VALUES(1,'SC100',150000),(2,'SC200',160000),(3,'DC300',170000);
+INSERT INTO equipment(id,unit,current_mileage) VALUES(1,'SC100',150000),(2,'SC200',160000),(3,'DC300',170000),
+ (4,'SC400',180000),(5,'DC500',190000);
 INSERT INTO tuneup_component_groups(id,kind,name) VALUES
  (10,'general','Starting Batteries'),(20,'general','AGM Batteries'),
- (30,'heater','Espar'),(40,'air_dryer','Bendix AD-IS'),(50,'general','Fifth Wheel');
+ (30,'heater','Espar'),(40,'air_dryer','Bendix AD-IS'),(50,'general','Fifth Wheel'),
+ (60,'general','Differential Fluid'),(70,'general','Power Steering');
 -- Preserve the AUTOINCREMENT high-water mark even when the highest row was deleted.
 INSERT INTO tuneup_component_groups(id,kind,name) VALUES(999,'general','Removed test group');
 DELETE FROM tuneup_component_groups WHERE id=999;
 INSERT INTO tuneup_component_rules(id,group_id,item_name,time_interval_days,mileage_interval,warning_days,warning_miles) VALUES
  (101,10,'Batteries',365,NULL,30,0),(201,20,'AGM Batteries',180,NULL,14,0),
  (301,30,'Espar rebuild',730,NULL,30,0),(401,40,'Air dryer',365,NULL,30,0),
- (501,50,'Fifth-wheel cleaning',NULL,10000,0,1000);
+ (501,50,'Fifth-wheel cleaning',NULL,10000,0,1000),
+ (601,60,'Differential Fluid',365,NULL,30,0),(701,70,'Power Steering',365,NULL,30,0);
 INSERT INTO equipment_tuneup_components(equipment_id,kind,group_id,assigned_at) VALUES
  (1,'general',10,'2026-01-01'),(2,'general',20,'2026-01-02'),(3,'general',10,'2026-01-03'),
  (1,'heater',30,'2026-01-01'),(1,'air_dryer',40,'2026-01-01'),
  (2,'heater',30,'2026-01-02'),(2,'air_dryer',40,'2026-01-02'),
- (3,'heater',30,'2026-01-03'),(3,'air_dryer',40,'2026-01-03');
+ (3,'heater',30,'2026-01-03'),(3,'air_dryer',40,'2026-01-03'),
+ (4,'general',60,'2026-02-01'),(5,'general',70,'2026-02-02');
 INSERT INTO tuneup_component_assignment_history(equipment_id,kind,old_group_id,new_group_id,changed_by,changed_at)
- VALUES(1,'general',NULL,10,1,'2026-01-01'),(3,'general',NULL,10,1,'2026-01-03');
+ VALUES(1,'general',NULL,10,1,'2026-01-01'),(3,'general',NULL,10,1,'2026-01-03'),
+       (4,'general',NULL,60,1,'2026-02-01'),(5,'general',NULL,70,1,'2026-02-02');
 INSERT INTO tuneup_component_replacements(id,equipment_id,kind,old_group_id,new_group_id,old_assignment_at,new_assignment_at,installed_date,installed_mileage,notes,recorded_by,recorded_at)
- VALUES(601,2,'general',20,20,'2026-01-02','2026-05-01T12:00:00.000Z#agm','2026-05-01',140000,'Verified AGM replacement',1,'2026-05-01');
-INSERT INTO tuneup_replacement_baselines VALUES(601,201);
+ VALUES(601,2,'general',20,20,'2026-01-02','2026-05-01T12:00:00.000Z#agm','2026-05-01',140000,'Verified AGM replacement',1,'2026-05-01'),
+       (602,4,'general',60,60,'2026-02-01','2026-05-10T12:00:00.000Z#diff','2026-05-10',160000,'Verified differential replacement',1,'2026-05-10');
+INSERT INTO tuneup_replacement_baselines VALUES(601,201),(602,601);
 INSERT INTO repairs(id,equipment_id,title,status,source,maintenance_source_id)
- VALUES(1001,1,'Batteries','New','tuneup','test-starting'),(1002,2,'AGM Batteries','New','tuneup','test-agm');
+ VALUES(1001,1,'Batteries','New','tuneup','test-starting'),(1002,2,'AGM Batteries','New','tuneup','test-agm'),
+       (1004,4,'Differential Fluid','New','tuneup','test-differential'),(1005,5,'Power Steering','New','tuneup','test-steering');
 INSERT INTO tuneup_repair_cycles(id,equipment_id,rule_id,baseline_key,repair_id,created_by,assignment_at,created_at)
  VALUES(701,1,101,'["2026-01-01","2025-06-01",100000,null,null]',1001,1,'2026-01-01','2026-06-01'),
-       (702,2,201,'["2026-05-01T12:00:00.000Z#agm","2026-05-01",140000,null,601]',1002,1,'2026-05-01T12:00:00.000Z#agm','2026-11-01');
-INSERT INTO tuneup_completion_intents VALUES(1001,1,101,'2026-01-01','2026-06-01',140000,7);
-UPDATE repairs SET status='Completed' WHERE id=1001;
+       (702,2,201,'["2026-05-01T12:00:00.000Z#agm","2026-05-01",140000,null,601]',1002,1,'2026-05-01T12:00:00.000Z#agm','2026-11-01'),
+       (704,4,601,'["2026-05-10T12:00:00.000Z#diff","2026-05-10",160000,null,602]',1004,1,'2026-05-10T12:00:00.000Z#diff','2026-11-01'),
+       (705,5,701,'["2026-02-02","2025-06-01",140000,null,null]',1005,1,'2026-02-02','2026-06-01');
+INSERT INTO tuneup_completion_intents VALUES(1001,1,101,'2026-01-01','2026-06-01',140000,7),
+ (1005,5,701,'2026-02-02','2026-06-01',175000,7);
+UPDATE repairs SET status='Completed' WHERE id IN(1001,1005);
 INSERT INTO tuneup_unit_overrides(equipment_id,rule_id,assignment_at,time_interval_days,warning_days,reason,updated_by,updated_at)
- VALUES(1,101,'2026-01-01',400,30,'Documented truck override',1,'2026-07-01');
+ VALUES(1,101,'2026-01-01',400,30,'Documented truck override',1,'2026-07-01'),
+       (5,701,'2026-02-02',400,30,'Documented steering override',1,'2026-07-01');
 INSERT INTO tuneup_automation_approvals(equipment_id,rule_id,signature,approved_by,approved_at)
  VALUES(1,101,'["2026-01-01",null,400,0,30,"Documented truck override","Batteries","Starting Batteries"]',1,'2026-07-01');
+INSERT INTO tuneup_automation_approvals(equipment_id,rule_id,signature,approved_by,approved_at)
+ VALUES(5,701,'["2026-02-02",null,400,0,30,"Documented steering override","Power Steering","Power Steering"]',1,'2026-07-01');
 INSERT INTO tuneup_import_history(source_key,source_unit,equipment_id,source_row,item_name,service_date,mileage,raw_json,review_status)
  VALUES('starting-import','SC100',1,1,'Batteries','2025-06-01',100000,'{}','matched'),
-       ('agm-import','SC200',2,2,'AGM Batteries','2025-05-01',110000,'{}','matched');
+       ('agm-import','SC200',2,2,'AGM Batteries','2025-05-01',110000,'{}','matched'),
+       ('differential-import','SC400',4,3,'Differential Fluid','2025-05-01',130000,'{}','matched'),
+       ('steering-import','DC500',5,4,'Power Steering','2025-06-01',140000,'{}','matched');
 SQL
 
 # Compare all unchanged columns and references before exercising the expanded kinds.
@@ -112,17 +128,21 @@ NODE
 
 cat >> "$verify" <<'SQL'
 INSERT INTO battery_d1_assertions VALUES('foreign keys valid',NOT EXISTS(SELECT 1 FROM pragma_foreign_key_check));
-INSERT INTO battery_d1_assertions VALUES('migration recorded',EXISTS(SELECT 1 FROM d1_migrations WHERE name='0187_tuneup_battery_components.sql'));
+INSERT INTO battery_d1_assertions VALUES('both migrations recorded',
+ (SELECT COUNT(*) FROM d1_migrations WHERE name IN('0187_tuneup_battery_components.sql','0188_tuneup_fluid_components.sql'))=2);
 INSERT INTO battery_d1_assertions VALUES('group kinds reclassified',
  (SELECT kind FROM tuneup_component_groups WHERE id=10)='starting_batteries'
  AND (SELECT kind FROM tuneup_component_groups WHERE id=20)='agm_batteries'
  AND (SELECT kind FROM tuneup_component_groups WHERE id=30)='heater'
  AND (SELECT kind FROM tuneup_component_groups WHERE id=40)='air_dryer'
- AND (SELECT kind FROM tuneup_component_groups WHERE id=50)='general');
+ AND (SELECT kind FROM tuneup_component_groups WHERE id=50)='general'
+ AND (SELECT kind FROM tuneup_component_groups WHERE id=60)='differential'
+ AND (SELECT kind FROM tuneup_component_groups WHERE id=70)='power_steering');
 INSERT INTO battery_d1_assertions VALUES('assignment kinds match groups',NOT EXISTS(
  SELECT 1 FROM equipment_tuneup_components a JOIN tuneup_component_groups g ON g.id=a.group_id WHERE a.kind<>g.kind));
 INSERT INTO battery_d1_assertions VALUES('historical replacement kind preserved',
  (SELECT kind FROM tuneup_component_replacements WHERE id=601)='agm_batteries'
+ AND (SELECT kind FROM tuneup_component_replacements WHERE id=602)='differential'
  AND NOT EXISTS(SELECT 1 FROM tuneup_component_assignment_history h JOIN tuneup_component_groups g ON g.id=h.new_group_id WHERE h.kind<>g.kind));
 INSERT INTO battery_d1_assertions VALUES('integrity triggers retained',
  (SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN('tuneup_cycle_requires_assignment','tuneup_assignment_requires_resolved_work','tuneup_record_completed_service','tuneup_apply_physical_replacement'))=4);
@@ -132,6 +152,20 @@ INSERT INTO battery_d1_assertions VALUES('group sequence retained',(SELECT seq F
 INSERT INTO equipment_tuneup_components(equipment_id,kind,group_id,assigned_at)
  VALUES(1,'agm_batteries',20,'2026-12-01#new-agm'),(2,'starting_batteries',10,'2026-12-01#new-starting'),
        (1,'general',50,'2026-12-01#fifth-wheel');
+-- Both fluid systems can be added to every truck, retaining legacy assignments.
+INSERT INTO equipment_tuneup_components(equipment_id,kind,group_id,assigned_at)
+ SELECT e.id,'differential',60,'2026-12-01#new-differential' FROM equipment e
+ WHERE NOT EXISTS(SELECT 1 FROM equipment_tuneup_components a WHERE a.equipment_id=e.id AND a.kind='differential');
+INSERT INTO equipment_tuneup_components(equipment_id,kind,group_id,assigned_at)
+ SELECT e.id,'power_steering',70,'2026-12-01#new-steering' FROM equipment e
+ WHERE NOT EXISTS(SELECT 1 FROM equipment_tuneup_components a WHERE a.equipment_id=e.id AND a.kind='power_steering');
+INSERT INTO battery_d1_assertions VALUES('all trucks have both fluid systems',
+ (SELECT COUNT(*) FROM equipment_tuneup_components WHERE kind IN('differential','power_steering'))=2*(SELECT COUNT(*) FROM equipment));
+INSERT INTO battery_d1_assertions VALUES('all six components coexist',
+ (SELECT COUNT(*) FROM equipment_tuneup_components WHERE equipment_id=1
+  AND kind IN('starting_batteries','agm_batteries','heater','air_dryer','differential','power_steering'))=6);
+INSERT INTO battery_d1_assertions VALUES('adding components preserves existing assignments',NOT EXISTS(
+ SELECT * FROM before_equipment_tuneup_components EXCEPT SELECT equipment_id,group_id,assigned_at FROM equipment_tuneup_components));
 INSERT INTO battery_d1_assertions VALUES('sleepers have both battery kinds',
  (SELECT COUNT(*) FROM equipment_tuneup_components WHERE equipment_id IN(1,2) AND kind IN('starting_batteries','agm_batteries'))=4);
 INSERT INTO battery_d1_assertions VALUES('daycab stays starting only',
@@ -162,7 +196,7 @@ SQL
 
 echo "Preparing populated legacy tune-up tables in isolated local Cloudflare D1..."
 "$wrangler" d1 execute tuneup-battery-d1-test --local --persist-to "$persist" --config "$config" --file "$prelude"
-echo "Applying the battery component migration through Wrangler's local migration path..."
+echo "Applying battery and fluid component migrations through Wrangler's local migration path..."
 "$wrangler" d1 migrations apply tuneup-battery-d1-test --local --persist-to "$persist" --config "$config"
 "$wrangler" d1 execute tuneup-battery-d1-test --local --persist-to "$persist" --config "$config" --file "$verify"
 
@@ -184,4 +218,4 @@ expect_rejection "UPDATE repairs SET status='Completed' WHERE id=1002;" "verifie
 "$wrangler" d1 execute tuneup-battery-d1-test --local --persist-to "$persist" --config "$config" \
   --command "INSERT INTO battery_d1_assertions VALUES('rejected changes rolled back',EXISTS(SELECT 1 FROM equipment_tuneup_components WHERE equipment_id=2 AND kind='agm_batteries' AND assigned_at='2026-05-01T12:00:00.000Z#agm') AND EXISTS(SELECT 1 FROM repairs WHERE id=1002 AND status='New') AND NOT EXISTS(SELECT 1 FROM pragma_foreign_key_check)); SELECT COUNT(*) AS passed_checks FROM battery_d1_assertions;"
 
-echo "Tune-up battery Wrangler local migration test passed."
+echo "Tune-up battery and fluid Wrangler local migration test passed."
