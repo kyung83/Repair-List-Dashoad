@@ -10,6 +10,7 @@ import { queueGeotabRepairReview } from '@/lib/geotab-repair-review';
 import { normalizeYard } from '@/lib/yards';
 import { completeRepairTypeChecklist, validateRepairTypeChecklistBeforeClose } from '@/lib/repair-types';
 import { requireReadyMaintenanceChecklist } from '@/lib/maintenance-close-guard';
+import {offerTuneupsAtShopVisit} from '@/lib/tuneup-shop-visit';
 import { GET as originalGET } from './original';
 import { GET as legacyGET, POST as legacyPOST } from './route-legacy';
 
@@ -356,6 +357,30 @@ export async function POST(request: Request) {
     } catch (error) {
       return Response.json({error:error instanceof Error?error.message:'Repair could not be completed.'},{status:409});
     }
+  }
+
+  // A technician starting an existing shop job also counts as a real visit.
+  // This covers jobs opened before the truck arrived and preserves the
+  // existing technician workflow and its response if tune-up review fails.
+  if (action === 'startUnit' || action === 'switchRepair') {
+    const sessionRequest=request.clone();
+    const response=await legacyPOST(request);
+    if(response.ok){
+      try{
+        const payload=await response.clone().json() as {ok?:boolean;repairId?:string};
+        const repairId=numericRepairId(payload.repairId);
+        if(payload.ok&&repairId){
+          const user=await getSessionUser(env.DB,sessionRequest);
+          if(user){
+            const result=await offerTuneupsAtShopVisit(env.DB,repairId,user.id);
+            if(result.errors.length)console.error(JSON.stringify({event:'tuneup_start_unit_partial',repairId,errors:result.errors}));
+          }
+        }
+      }catch(error){
+        console.error(JSON.stringify({event:'tuneup_start_unit_failed',error:String(error)}));
+      }
+    }
+    return response;
   }
 
   if (action === 'doneUnit') {

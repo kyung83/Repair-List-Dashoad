@@ -6,6 +6,7 @@ import { GET as originalGET, POST as originalPOST } from './original';
 import { assignToMeFromBoard } from './self-assign';
 import { createRepairForTechnician, setUnitOosByTechnician } from './technician-actions';
 import { REPAIR_BOARD_FUTURE_REPAIRS_SQL } from '@/lib/repair-board-future-repairs-sql';
+import {offerTuneupsAtShopVisit} from '@/lib/tuneup-shop-visit';
 import {
   confirmGeotabAlreadyResolved,
   listOpenGeotabRepairReviews,
@@ -371,6 +372,19 @@ export async function GET(request: Request) {
   return Response.json(payload, { status: response.status, headers: { 'cache-control':'no-store' } });
 }
 
+// Only actual shop work-order actions activate due tune-ups; reading the board is side-effect free.
+async function attachVisitTuneups(request:Request,repairId:unknown) {
+ const id=Number(String(repairId??'').replace(/^repair-/,''));
+ if(!Number.isSafeInteger(id)||id<=0)return;
+ try{
+  const user=await getSessionUser(env.DB,request.clone());
+  if(!user)return;
+  const result=await offerTuneupsAtShopVisit(env.DB,id,user.id);
+  if(result.errors.length)console.error(JSON.stringify({event:'tuneup_visit_attach_partial',visitId:id,errors:result.errors}));
+ }catch(error){
+  console.error(JSON.stringify({event:'tuneup_visit_attach_failed',visitId:id,error:String(error)}));
+ }
+}
 export async function POST(request: Request) {
   const clone = request.clone();
   let body: Record<string, unknown> | null = null;
@@ -409,6 +423,7 @@ export async function POST(request: Request) {
         if (!marked.ok || !result.ok) {
           throw new Error(result.error || 'Work order was created, but Pull Thru could not be saved. Check the new work order before retrying.');
         }
+        await attachVisitTuneups(request.clone(),creation.repairId);
         return Response.json({ok:true,repairId:creation.repairId,pullThru:true,createdWorkOrder:!creation.existing});
       } catch (error) {
         return Response.json({ok:false,error:error instanceof Error?error.message:'Pull Thru could not be saved.'},{status:400});
@@ -430,6 +445,7 @@ export async function POST(request: Request) {
   if (body && String(body.action ?? '') === 'assignToMe') {
     try {
       const result = await assignToMeFromBoard(request, body);
+      await attachVisitTuneups(request.clone(),result.repairId);
       return Response.json(result, { headers:{ 'cache-control':'no-store' } });
     } catch (error) {
       console.error(JSON.stringify({ event:'repair_board_self_assign_failed', error:String(error) }));
@@ -440,6 +456,7 @@ export async function POST(request: Request) {
   if (body && String(body.action ?? '') === 'createRepairForMe') {
     try {
       const result = await createRepairForTechnician(request, body);
+      await attachVisitTuneups(request.clone(),result.repairId);
       return Response.json(result, { headers:{ 'cache-control':'no-store' } });
     } catch (error) {
       console.error(JSON.stringify({ event:'repair_board_technician_create_failed', error:String(error) }));
@@ -540,5 +557,13 @@ export async function POST(request: Request) {
     }
   }
 
-  return originalPOST(request);
+  const visitSessionRequest=request.clone();
+  const response=await originalPOST(request);
+  if(response.ok&&body&&['createRepair','createMaintenanceRepair','createDvirRepair'].includes(String(body.action??''))){
+   try{
+    const payload=await response.clone().json() as {ok?:boolean;repairId?:string};
+    if(payload.ok&&payload.repairId)await attachVisitTuneups(visitSessionRequest,payload.repairId);
+   }catch(error){console.error(JSON.stringify({event:'tuneup_visit_response_parse_failed',error:String(error)}));}
+  }
+  return response;
 }

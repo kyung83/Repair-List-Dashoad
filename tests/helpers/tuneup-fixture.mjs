@@ -53,7 +53,7 @@ export function fixture({through = Infinity} = {}) {
     CREATE TABLE equipment(id INTEGER PRIMARY KEY, unit TEXT NOT NULL, engine TEXT, current_mileage INTEGER, active INTEGER NOT NULL DEFAULT 1,
       archived_at TEXT, merged_into_equipment_id INTEGER, equipment_type TEXT NOT NULL DEFAULT 'truck');
     CREATE TABLE repairs(id INTEGER PRIMARY KEY AUTOINCREMENT,equipment_id INTEGER NOT NULL REFERENCES equipment(id),title TEXT NOT NULL,
-      description TEXT,status TEXT NOT NULL,priority TEXT,source TEXT,maintenance_source_id TEXT,opened_at TEXT,updated_at TEXT);
+      description TEXT,status TEXT NOT NULL,priority TEXT,source TEXT,maintenance_source_id TEXT,technician_id INTEGER,opened_at TEXT,updated_at TEXT);
     CREATE TABLE repair_labor_timers(repair_id INTEGER NOT NULL REFERENCES repairs(id),user_id INTEGER NOT NULL);
   `);
   const appliedMigrations = new Set();
