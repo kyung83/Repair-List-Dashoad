@@ -28,6 +28,7 @@ function migrate(f) {
 }
 
 function api(f) {
+  f.advanceToLatest();
   const load = productionModules({
     'cloudflare:workers': {env: {DB: f.db}},
     '@/lib/auth': {getSessionUser: async () => ({id: 1, role: 'admin', displayName: 'Test manager'})},
@@ -85,15 +86,20 @@ test('battery migration preserves existing identities, service evidence, cycles,
   `);
   f.history(2, {item: 'Batteries', date: '2025-01-01', mileage: 90000});
   f.history(3, {item: 'AGM Batteries', date: '2026-01-01', mileage: 90000});
-  const starting = (await f.rows()).find(row => row.equipment_id === 1 && row.rule_id === 16);
-  const completedId = Number((await f.createTuneupWorkOrder(f.db, starting, 1)).replace('repair-', ''));
-  f.sqlite.prepare('INSERT INTO repair_labor_timers(repair_id,user_id) VALUES(?,7)').run(completedId);
-  await f.prepareTuneupCompletion(f.db, completedId, 7, {tuneupServiceDate: '2026-06-01', tuneupServiceMileage: '110000'});
-  f.sqlite.prepare("UPDATE repairs SET status='Completed' WHERE id=?").run(completedId);
-  const dc = await f.approve(2, 16);
-  const openId = Number((await f.createTuneupWorkOrder(f.db, dc, 1)).replace('repair-', ''));
-  f.sqlite.prepare('INSERT INTO repair_labor_timers(repair_id,user_id) VALUES(?,7)').run(openId);
-  await f.prepareTuneupCompletion(f.db, openId, 7, {tuneupServiceDate: '2026-11-01', tuneupServiceMileage: '120000'});
+  // Seed linked work using the schema and completion trigger available before
+  // this migration; the current helpers require later catalog/baseline tables.
+  const completedId = 1, openId = 2;
+  f.sqlite.exec(`INSERT INTO repairs(id,equipment_id,title,status,source) VALUES
+      (1,1,'Batteries','Assigned','tuneup'),(2,2,'Batteries','Assigned','tuneup');
+    INSERT INTO tuneup_repair_cycles(equipment_id,rule_id,baseline_key,repair_id,created_by,assignment_at) VALUES
+      (1,16,'["2026-01-01T00:00:00.000Z#starting","2025-01-01",90000,null,10]',1,1,'2026-01-01T00:00:00.000Z#starting'),
+      (2,16,'["dc-original-assignment","2025-01-01",90000,null,null]',2,1,'dc-original-assignment');
+    INSERT INTO repair_labor_timers(repair_id,user_id) VALUES(1,7),(2,7);
+    INSERT INTO tuneup_completion_intents(repair_id,equipment_id,rule_id,assignment_at,service_date,mileage,completed_by) VALUES
+      (1,1,16,'2026-01-01T00:00:00.000Z#starting','2026-06-01',110000,7),
+      (2,2,16,'dc-original-assignment','2026-11-01',120000,7);
+    UPDATE repairs SET status='Completed' WHERE id=1;
+    INSERT INTO tuneup_automation_approvals(equipment_id,rule_id,signature,approved_by) VALUES(2,16,'existing approval',1);`);
   const tables = ['tuneup_component_rules','tuneup_import_history','tuneup_repair_cycles',
     'tuneup_service_completions','tuneup_completion_intents','tuneup_unit_overrides','tuneup_override_events',
     'tuneup_replacement_baselines','tuneup_automation_settings','tuneup_automation_approvals','tuneup_automation_events','repairs'];
@@ -116,10 +122,11 @@ test('battery migration preserves existing identities, service evidence, cycles,
   const replacementAfter = f.sqlite.prepare('SELECT * FROM tuneup_component_replacements WHERE id=10').get();
   assert.equal(replacementAfter.kind, 'starting_batteries');
   assert.deepEqual({...replacementAfter, kind: replacementBefore.kind}, {...replacementBefore});
+  f.advanceToLatest();
   const migrated = (await f.rows()).find(row => row.equipment_id === 1 && row.rule_id === 16);
   assert.equal(migrated.baselineRepairId, completedId); assert.equal(migrated.time_interval_days, 400);
   assert.equal(migrated.assigned_at, '2026-01-01T00:00:00.000Z#starting');
-  assert.equal((await f.preview()).rows.find(row => row.equipment_id === 2 && row.rule_id === 16).approved, true);
+  assert.equal(f.sqlite.prepare('SELECT signature FROM tuneup_automation_approvals WHERE equipment_id=2 AND rule_id=16').get().signature,'existing approval');
   assert.equal((await f.preview()).enabled, false);
   f.sqlite.prepare("UPDATE repairs SET status='Completed' WHERE id=?").run(openId);
   assert.equal(f.sqlite.prepare('SELECT assignment_at FROM tuneup_service_completions WHERE repair_id=?').get(openId).assignment_at, 'dc-original-assignment');

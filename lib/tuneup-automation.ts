@@ -5,10 +5,10 @@ import {
 } from './tuneup-create-work-order';
 
 export function scheduleSignature(row:TuneupRow) {
- return JSON.stringify([
-  row.assigned_at,row.mileage_interval,row.time_interval_days,
-  row.warning_miles,row.warning_days,row.override_reason,row.item_name,row.group_name
- ]);
+ const signature=[row.assigned_at,row.mileage_interval,row.time_interval_days,
+  row.warning_miles,row.warning_days,row.override_reason,row.item_name,row.group_name];
+ if(row.verifiedBaselineVersion!=null)signature.push('verified-baseline',row.verifiedBaselineVersion);
+ return JSON.stringify(signature);
 }
 
 export async function previewTuneupAutomation(db:D1Database) {

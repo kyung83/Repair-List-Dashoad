@@ -18,6 +18,7 @@ verify="$tuneup_test_dir/verify.sql"
 mkdir -p "$migrations"
 cp "$project_root/migrations/0187_tuneup_battery_components.sql" "$migrations/"
 cp "$project_root/migrations/0188_tuneup_fluid_components.sql" "$migrations/"
+cp "$project_root/migrations/0189_tuneup_self_service.sql" "$migrations/"
 
 # A fake database identifier and --local on every command keep this gate isolated.
 cat > "$config" <<CONFIG
@@ -112,7 +113,8 @@ node --input-type=module - "$prelude" "$verify" <<'NODE'
 import {appendFileSync,writeFileSync} from 'node:fs';
 const tables={
  equipment:'*', repairs:'*', tuneup_component_groups:'id,name,active',
- equipment_tuneup_components:'equipment_id,group_id,assigned_at', tuneup_component_rules:'*',
+ equipment_tuneup_components:'equipment_id,group_id,assigned_at',
+ tuneup_component_rules:'id,group_id,item_name,mileage_interval,time_interval_days,warning_miles,warning_days',
  tuneup_component_assignment_history:'id,equipment_id,old_group_id,new_group_id,changed_by,changed_at',
  tuneup_component_replacements:'id,equipment_id,old_group_id,new_group_id,old_assignment_at,new_assignment_at,installed_date,installed_mileage,serial_number,notes,recorded_by,recorded_at',
  tuneup_replacement_baselines:'*',tuneup_repair_cycles:'*',tuneup_service_completions:'*',
@@ -128,8 +130,25 @@ NODE
 
 cat >> "$verify" <<'SQL'
 INSERT INTO battery_d1_assertions VALUES('foreign keys valid',NOT EXISTS(SELECT 1 FROM pragma_foreign_key_check));
-INSERT INTO battery_d1_assertions VALUES('both migrations recorded',
- (SELECT COUNT(*) FROM d1_migrations WHERE name IN('0187_tuneup_battery_components.sql','0188_tuneup_fluid_components.sql'))=2);
+INSERT INTO battery_d1_assertions VALUES('all three migrations committed',
+ (SELECT COUNT(*) FROM d1_migrations WHERE name IN('0187_tuneup_battery_components.sql','0188_tuneup_fluid_components.sql','0189_tuneup_self_service.sql'))=3);
+INSERT INTO battery_d1_assertions VALUES('existing kind catalog labels retained',
+ (SELECT COUNT(*) FROM tuneup_component_types)=9
+ AND EXISTS(SELECT 1 FROM tuneup_component_types WHERE kind='engine' AND label='Engine' AND sort_order=10 AND active=1)
+ AND EXISTS(SELECT 1 FROM tuneup_component_types WHERE kind='transmission' AND label='Transmission' AND sort_order=20 AND active=1)
+ AND EXISTS(SELECT 1 FROM tuneup_component_types WHERE kind='air_dryer' AND label='Air dryer' AND sort_order=30 AND active=1)
+ AND EXISTS(SELECT 1 FROM tuneup_component_types WHERE kind='heater' AND label='Auxiliary heater' AND sort_order=40 AND active=1)
+ AND EXISTS(SELECT 1 FROM tuneup_component_types WHERE kind='starting_batteries' AND label='Starting batteries' AND sort_order=50 AND active=1)
+ AND EXISTS(SELECT 1 FROM tuneup_component_types WHERE kind='agm_batteries' AND label='AGM batteries' AND sort_order=60 AND active=1)
+ AND EXISTS(SELECT 1 FROM tuneup_component_types WHERE kind='power_steering' AND label='Power steering' AND sort_order=70 AND active=1)
+ AND EXISTS(SELECT 1 FROM tuneup_component_types WHERE kind='differential' AND label='Differential fluid' AND sort_order=80 AND active=1)
+ AND EXISTS(SELECT 1 FROM tuneup_component_types WHERE kind='general' AND label='General maintenance' AND sort_order=90 AND active=1));
+INSERT INTO battery_d1_assertions VALUES('existing rule versions initialized',
+ NOT EXISTS(SELECT 1 FROM tuneup_component_rules WHERE version<>'1'));
+INSERT INTO battery_d1_assertions VALUES('no fabricated configuration or baseline history',
+ NOT EXISTS(SELECT 1 FROM tuneup_configuration_requests)
+ AND NOT EXISTS(SELECT 1 FROM tuneup_configuration_events)
+ AND NOT EXISTS(SELECT 1 FROM tuneup_verified_baselines));
 INSERT INTO battery_d1_assertions VALUES('group kinds reclassified',
  (SELECT kind FROM tuneup_component_groups WHERE id=10)='starting_batteries'
  AND (SELECT kind FROM tuneup_component_groups WHERE id=20)='agm_batteries'
@@ -191,12 +210,55 @@ INSERT INTO battery_d1_assertions VALUES('AGM replacement isolated',
  EXISTS(SELECT 1 FROM equipment_tuneup_components WHERE equipment_id=1 AND kind='agm_batteries' AND assigned_at='2026-12-03#new-agm')
  AND EXISTS(SELECT 1 FROM equipment_tuneup_components WHERE equipment_id=1 AND kind='starting_batteries' AND assigned_at='2026-01-01')
  AND EXISTS(SELECT 1 FROM tuneup_component_assignment_history WHERE equipment_id=1 AND kind='agm_batteries' AND old_group_id=20 AND new_group_id=20));
+
+-- A manager-created kind works without any further schema change. Variants of
+-- the same component may use the same service name without crossing histories.
+INSERT INTO tuneup_component_types(kind,label,sort_order,created_by,updated_by)
+ VALUES('custom_coolant','Coolant',1000,1,1),('custom_brake_fluid','Brake fluid',1010,1,1);
+INSERT INTO tuneup_component_groups(id,kind,name)
+ VALUES(1000,'custom_coolant','Default'),(1001,'custom_coolant','Second model'),(1002,'custom_brake_fluid','Default');
+INSERT INTO tuneup_component_rules(id,group_id,item_name,mileage_interval,time_interval_days,warning_miles,warning_days,version)
+ VALUES(801,1000,'Coolant replacement',150000,730,10000,30,'coolant-v1'),
+       (802,1001,'Coolant replacement',200000,730,10000,30,'coolant-variant-v1'),
+       (803,1002,'Brake fluid flush',100000,730,10000,30,'brake-v1');
+INSERT INTO equipment_tuneup_components(equipment_id,kind,group_id,assigned_at)
+ VALUES(1,'custom_coolant',1000,'2026-12-03#coolant'),(3,'custom_coolant',1001,'2026-12-03#coolant-variant'),
+       (1,'custom_brake_fluid',1002,'2026-12-03#brake');
+INSERT INTO battery_d1_assertions VALUES('dynamic services coexist with all existing components',
+ (SELECT COUNT(*) FROM equipment_tuneup_components WHERE equipment_id=1
+  AND kind IN('starting_batteries','agm_batteries','heater','air_dryer','differential','power_steering','custom_coolant','custom_brake_fluid'))=8
+ AND NOT EXISTS(SELECT * FROM before_equipment_tuneup_components
+   EXCEPT SELECT equipment_id,group_id,assigned_at FROM equipment_tuneup_components));
+INSERT INTO battery_d1_assertions VALUES('same-kind service variants retained',
+ (SELECT COUNT(*) FROM tuneup_component_rules r JOIN tuneup_component_groups g ON g.id=r.group_id
+  WHERE g.kind='custom_coolant' AND r.item_name='Coolant replacement')=2);
+
+INSERT INTO tuneup_configuration_requests(request_id,user_id,action,payload_hash,result_json,verified)
+ VALUES('d1-baseline-request',1,'verify_baseline','test-hash','{"baselineId":901}',1);
+INSERT INTO tuneup_verified_baselines(id,equipment_id,rule_id,assignment_at,service_date,mileage,notes,version,verified_by)
+ VALUES(901,1,801,'2026-12-03#coolant','2026-12-01',150000,'Verified service receipt','baseline-v1',1),
+       (902,3,802,'2026-12-03#coolant-variant',NULL,140000,'Mileage-only receipt','baseline-variant-v1',1),
+       (903,1,803,'2026-12-03#brake','2026-12-01',NULL,'Date-only receipt','baseline-brake-v1',1);
+UPDATE tuneup_verified_baselines SET notes='Verified and reviewed service receipt',version='baseline-v2' WHERE id=901;
+INSERT INTO tuneup_configuration_events(user_id,action,details,request_id)
+ VALUES(1,'verify_baseline','{"equipmentId":1,"ruleId":801,"baselineId":901,"version":"baseline-v2"}','d1-baseline-request');
+INSERT INTO battery_d1_assertions VALUES('verified baseline and audit preserve assignment identity',
+ EXISTS(SELECT 1 FROM tuneup_verified_baselines WHERE id=901 AND equipment_id=1 AND rule_id=801
+  AND assignment_at='2026-12-03#coolant' AND version='baseline-v2' AND mileage=150000)
+ AND EXISTS(SELECT 1 FROM equipment_tuneup_components WHERE equipment_id=1 AND kind='custom_coolant' AND assigned_at='2026-12-03#coolant')
+ AND (SELECT COUNT(*) FROM tuneup_configuration_events WHERE request_id='d1-baseline-request')=1
+ AND (SELECT COUNT(*) FROM tuneup_verified_baselines)=3);
+
+INSERT INTO repairs(id,equipment_id,title,status,source,maintenance_source_id)
+ VALUES(1006,1,'Coolant replacement','New','tuneup','test-dynamic-coolant');
+INSERT INTO tuneup_repair_cycles(equipment_id,rule_id,baseline_key,repair_id,created_by,assignment_at)
+ VALUES(1,801,'["2026-12-03#coolant","2026-12-01",150000,null,null,"baseline-v2"]',1006,1,'2026-12-03#coolant');
 INSERT INTO battery_d1_assertions VALUES('final foreign keys valid',NOT EXISTS(SELECT 1 FROM pragma_foreign_key_check));
 SQL
 
 echo "Preparing populated legacy tune-up tables in isolated local Cloudflare D1..."
 "$wrangler" d1 execute tuneup-battery-d1-test --local --persist-to "$persist" --config "$config" --file "$prelude"
-echo "Applying battery and fluid component migrations through Wrangler's local migration path..."
+echo "Applying battery, fluid, and self-service migrations through Wrangler's local migration path..."
 "$wrangler" d1 migrations apply tuneup-battery-d1-test --local --persist-to "$persist" --config "$config"
 "$wrangler" d1 execute tuneup-battery-d1-test --local --persist-to "$persist" --config "$config" --file "$verify"
 
@@ -215,7 +277,51 @@ expect_rejection() {
 }
 expect_rejection "UPDATE equipment_tuneup_components SET assigned_at='invalid' WHERE equipment_id=2 AND kind='agm_batteries';" "outstanding linked"
 expect_rejection "UPDATE repairs SET status='Completed' WHERE id=1002;" "verified service date"
-"$wrangler" d1 execute tuneup-battery-d1-test --local --persist-to "$persist" --config "$config" \
-  --command "INSERT INTO battery_d1_assertions VALUES('rejected changes rolled back',EXISTS(SELECT 1 FROM equipment_tuneup_components WHERE equipment_id=2 AND kind='agm_batteries' AND assigned_at='2026-05-01T12:00:00.000Z#agm') AND EXISTS(SELECT 1 FROM repairs WHERE id=1002 AND status='New') AND NOT EXISTS(SELECT 1 FROM pragma_foreign_key_check)); SELECT COUNT(*) AS passed_checks FROM battery_d1_assertions;"
+expect_rejection "INSERT INTO tuneup_component_groups(kind,name) VALUES('unknown_kind','Invalid');" "FOREIGN KEY constraint failed"
+expect_rejection "INSERT INTO equipment_tuneup_components(equipment_id,kind,group_id,assigned_at) VALUES(5,'unknown_kind',1000,'invalid');" "FOREIGN KEY constraint failed"
+expect_rejection "INSERT INTO tuneup_component_rules(group_id,item_name,time_interval_days) VALUES(1002,' coolant REPLACEMENT ',365);" "already belongs to another component type"
+expect_rejection "UPDATE tuneup_component_rules SET item_name=' coolant REPLACEMENT ' WHERE id=803;" "already belongs to another component type"
+expect_rejection "INSERT INTO tuneup_configuration_requests(request_id,user_id,action,payload_hash,result_json,verified) VALUES('invalid-request',1,'verify_baseline','hash','{}',0);" "CHECK constraint failed"
+expect_rejection "INSERT INTO tuneup_verified_baselines(equipment_id,rule_id,assignment_at,service_date,notes,version,verified_by) VALUES(1,803,'stale','2026-12-01','Invalid stale history','invalid',1);" "assignment changed"
+expect_rejection "UPDATE tuneup_verified_baselines SET assignment_at='stale' WHERE id=902;" "assignment changed"
+# The most recent AGM replacement did not select this rule as a reset. Its
+# physical installation still bounds any later manually verified service.
+expect_rejection "INSERT INTO tuneup_verified_baselines(equipment_id,rule_id,assignment_at,service_date,mileage,notes,version,verified_by) VALUES(1,201,'2026-12-03#new-agm','2026-12-02',150000,'History from before installation','invalid',1);" "cannot precede the recorded component installation"
+expect_rejection "INSERT INTO tuneup_verified_baselines(equipment_id,rule_id,assignment_at,service_date,mileage,notes,version,verified_by) VALUES(1,201,'2026-12-03#new-agm','2026-12-03',149999,'History from before installation','invalid',1);" "cannot precede the recorded component installation"
+expect_rejection "INSERT INTO tuneup_verified_baselines(equipment_id,rule_id,assignment_at,service_date,notes,version,verified_by) VALUES(2,201,'2026-05-01T12:00:00.000Z#agm','2026-12-01','Invalid history during open work','invalid',1);" "outstanding linked"
+expect_rejection "UPDATE tuneup_verified_baselines SET mileage=160000 WHERE id=901;" "outstanding linked"
+expect_rejection "INSERT INTO tuneup_verified_baselines(equipment_id,rule_id,assignment_at,notes,version,verified_by) VALUES(1,101,'2026-01-01','Missing service evidence','invalid',1);" "CHECK constraint failed"
+cat > "$tuneup_test_dir/final.sql" <<'SQL'
+INSERT INTO battery_d1_assertions VALUES('rejected changes rolled back',
+ EXISTS(SELECT 1 FROM equipment_tuneup_components WHERE equipment_id=2 AND kind='agm_batteries' AND assigned_at='2026-05-01T12:00:00.000Z#agm')
+ AND EXISTS(SELECT 1 FROM repairs WHERE id=1002 AND status='New')
+ AND NOT EXISTS(SELECT 1 FROM tuneup_component_groups WHERE kind='unknown_kind')
+ AND NOT EXISTS(SELECT 1 FROM equipment_tuneup_components WHERE kind='unknown_kind')
+ AND EXISTS(SELECT 1 FROM tuneup_component_rules WHERE id=803 AND item_name='Brake fluid flush')
+ AND NOT EXISTS(SELECT 1 FROM tuneup_configuration_requests WHERE request_id='invalid-request')
+ AND (SELECT COUNT(*) FROM tuneup_verified_baselines)=3
+ AND EXISTS(SELECT 1 FROM tuneup_verified_baselines WHERE id=901 AND mileage=150000 AND version='baseline-v2')
+ AND EXISTS(SELECT 1 FROM tuneup_verified_baselines WHERE id=902 AND assignment_at='2026-12-03#coolant-variant')
+ AND NOT EXISTS(SELECT 1 FROM pragma_foreign_key_check));
 
-echo "Tune-up battery and fluid Wrangler local migration test passed."
+-- Dynamic kinds inherit the same completion and physical replacement guards.
+INSERT INTO tuneup_completion_intents VALUES(1006,1,801,'2026-12-03#coolant','2026-12-03',151000,7);
+UPDATE repairs SET status='Completed' WHERE id=1006;
+INSERT INTO battery_d1_assertions VALUES('dynamic service completion preserves prior evidence',
+ EXISTS(SELECT 1 FROM tuneup_service_completions WHERE repair_id=1006 AND equipment_id=1 AND rule_id=801 AND mileage=151000)
+ AND EXISTS(SELECT 1 FROM tuneup_verified_baselines WHERE id=901 AND mileage=150000)
+ AND EXISTS(SELECT 1 FROM tuneup_service_completions WHERE repair_id=1001 AND rule_id=101 AND mileage=140000));
+INSERT INTO tuneup_component_replacements(equipment_id,kind,old_group_id,new_group_id,old_assignment_at,new_assignment_at,installed_date,installed_mileage,notes,recorded_by)
+ VALUES(1,'custom_coolant',1000,1000,'2026-12-03#coolant','2026-12-04#coolant-replaced','2026-12-04',152000,'Documented new component',1);
+INSERT INTO battery_d1_assertions VALUES('old verified baseline remains scoped to previous assignment',
+ EXISTS(SELECT 1 FROM equipment_tuneup_components WHERE equipment_id=1 AND kind='custom_coolant' AND assigned_at='2026-12-04#coolant-replaced')
+ AND EXISTS(SELECT 1 FROM tuneup_verified_baselines WHERE id=901 AND assignment_at='2026-12-03#coolant')
+ AND NOT EXISTS(SELECT 1 FROM tuneup_verified_baselines WHERE equipment_id=1 AND rule_id=801 AND assignment_at='2026-12-04#coolant-replaced')
+ AND EXISTS(SELECT 1 FROM equipment_tuneup_components WHERE equipment_id=1 AND kind='custom_brake_fluid' AND assigned_at='2026-12-03#brake')
+ AND NOT EXISTS(SELECT 1 FROM pragma_foreign_key_check));
+SELECT COUNT(*) AS passed_checks FROM battery_d1_assertions;
+SQL
+"$wrangler" d1 execute tuneup-battery-d1-test --local --persist-to "$persist" --config "$config" \
+  --file "$tuneup_test_dir/final.sql"
+
+echo "Tune-up battery, fluid, and self-service Wrangler local migration test passed."

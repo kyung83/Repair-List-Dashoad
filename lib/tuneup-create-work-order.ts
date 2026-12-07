@@ -11,8 +11,10 @@ export type TuneupWorkCoverage = {cycles:Cycle[]; openRepairs:OpenRepair[]};
 type Coverage = {repairId:string; reason:string; reusable:boolean};
 
 export function tuneupCycleKeys(row:TuneupRow) {
+ const generation=[row.assigned_at,row.baselineDate,row.baselineMileage,row.baselineRepairId,row.replacementBaselineId];
+ if(row.baselineSource==='verified')generation.push(row.verifiedBaselineId,row.verifiedBaselineVersion);
  return {
-  current:JSON.stringify([row.assigned_at,row.baselineDate,row.baselineMileage,row.baselineRepairId,row.replacementBaselineId]),
+  current:JSON.stringify(generation),
   assignedLegacy:JSON.stringify([row.assigned_at,row.baselineDate,row.baselineMileage]),
   legacy:JSON.stringify([row.baselineDate,row.baselineMileage])
  };
@@ -39,7 +41,7 @@ export function findTuneupWorkCoverage(row:TuneupRow,coverage:TuneupWorkCoverage
  const keys=tuneupCycleKeys(row);
  const sameRule=coverage.cycles.filter(c=>c.equipment_id===row.equipment_id&&c.rule_id===row.rule_id);
  const baselineCycleId=sameRule.find(c=>c.repair_id===row.baselineRepairId)?.id;
- const newerThanBaseline=(cycle:Cycle)=>row.baselineRepairId===null||(baselineCycleId!==undefined&&cycle.id>baselineCycleId);
+ const newerThanBaseline=(cycle:Cycle)=>row.baselineSource!=='verified'&&(row.baselineRepairId===null||(baselineCycleId!==undefined&&cycle.id>baselineCycleId));
  const sameCycle=sameRule.find(c=>c.assignment_at===row.assigned_at && (
   c.baseline_key===keys.current || (newerThanBaseline(c) &&
    [keys.assignedLegacy,keys.legacy].includes(c.baseline_key))));
@@ -56,15 +58,16 @@ export function findTuneupWorkCoverage(row:TuneupRow,coverage:TuneupWorkCoverage
 // The checks run inside the same D1 transaction as the insert, including a
 // revoked approval or a component/service completion changed after the preview.
 function snapshotGuard(row:TuneupRow,userId:number,automationSignature?:string) {
- const values:SqlValue[]=[row.equipment_id,row.rule_id,row.assigned_at,row.current_mileage,row.item_name,row.group_name,
+ const values:SqlValue[]=[row.equipment_id,row.rule_id,row.assigned_at,row.current_mileage,row.item_name,row.group_name,row.rule_version,
   row.mileage_interval,row.time_interval_days,row.warning_miles,row.warning_days,row.override_reason];
  let sql=`EXISTS(SELECT 1 FROM equipment_tuneup_components a
   JOIN tuneup_component_rules r ON r.group_id=a.group_id
   JOIN equipment e ON e.id=a.equipment_id
   JOIN tuneup_component_groups g ON g.id=a.group_id
+  JOIN tuneup_component_types t ON t.kind=g.kind AND t.active=1
   LEFT JOIN tuneup_unit_overrides o ON o.equipment_id=e.id AND o.rule_id=r.id AND o.assignment_at=a.assigned_at
   WHERE e.id=? AND r.id=? AND a.assigned_at=? AND e.current_mileage IS ?
-   AND r.item_name COLLATE BINARY=? AND g.name COLLATE BINARY=?
+   AND r.item_name COLLATE BINARY=? AND g.name COLLATE BINARY=? AND r.version=?
    AND (CASE WHEN o.rule_id IS NULL THEN r.mileage_interval ELSE o.mileage_interval END) IS ?
    AND (CASE WHEN o.rule_id IS NULL THEN r.time_interval_days ELSE o.time_interval_days END) IS ?
    AND COALESCE(o.warning_miles,r.warning_miles)=? AND COALESCE(o.warning_days,r.warning_days)=?
@@ -75,12 +78,17 @@ function snapshotGuard(row:TuneupRow,userId:number,automationSignature?:string) 
    WHERE c.equipment_id=? AND c.rule_id=? AND c.assignment_at=?
    ORDER BY c.service_date DESC,c.recorded_at DESC,c.repair_id DESC LIMIT 1) IS ?
   AND (SELECT p.id FROM tuneup_component_replacements p JOIN tuneup_replacement_baselines b ON b.replacement_id=p.id
-   WHERE p.equipment_id=? AND b.rule_id=? AND p.new_assignment_at=? LIMIT 1) IS ?`;
+   WHERE p.equipment_id=? AND b.rule_id=? AND p.new_assignment_at=? LIMIT 1) IS ?
+  AND (SELECT version FROM tuneup_verified_baselines WHERE equipment_id=? AND rule_id=? AND assignment_at=?) IS ?`;
  values.push(row.equipment_id,row.rule_id,row.assigned_at,row.baselineRepairId,
-  row.equipment_id,row.rule_id,row.assigned_at,row.replacementBaselineId);
+  row.equipment_id,row.rule_id,row.assigned_at,row.replacementBaselineId,
+  row.equipment_id,row.rule_id,row.assigned_at,row.verifiedBaselineVersion);
  if(row.baselineRepairId!==null) {
   sql+=` AND EXISTS(SELECT 1 FROM tuneup_service_completions WHERE repair_id=? AND service_date IS ? AND mileage IS ?)`;
   values.push(row.baselineRepairId,row.baselineDate,row.baselineMileage);
+ } else if(row.baselineSource==='verified') {
+  sql+=` AND EXISTS(SELECT 1 FROM tuneup_verified_baselines WHERE id=? AND version=? AND service_date IS ? AND mileage IS ?)`;
+  values.push(row.verifiedBaselineId,row.verifiedBaselineVersion,row.baselineDate,row.baselineMileage);
  } else if(row.replacementBaselineId!==null) {
   sql+=` AND EXISTS(SELECT 1 FROM tuneup_component_replacements WHERE id=? AND installed_date IS ? AND installed_mileage IS ?)`;
   values.push(row.replacementBaselineId,row.baselineDate,row.baselineMileage);
@@ -90,9 +98,11 @@ function snapshotGuard(row:TuneupRow,userId:number,automationSignature?:string) 
     AND review_status='matched' AND service_date IS ? AND mileage IS ?)
    AND NOT EXISTS(SELECT 1 FROM tuneup_component_replacements WHERE equipment_id=? AND kind=?)
    AND NOT EXISTS(SELECT 1 FROM tuneup_component_assignment_history WHERE equipment_id=? AND kind=?
-    AND old_group_id IS NOT NULL AND old_group_id<>new_group_id)`;
+    AND old_group_id IS NOT NULL AND old_group_id<>new_group_id)
+   AND NOT EXISTS(SELECT 1 FROM equipment_tuneup_components a JOIN tuneup_component_rules r ON r.group_id=a.group_id JOIN tuneup_component_groups g ON g.id=a.group_id JOIN tuneup_component_types t ON t.kind=g.kind AND t.active=1
+    WHERE a.equipment_id=? AND a.kind<>? AND g.active=1 AND lower(trim(r.item_name))=lower(trim(?)))`;
   values.push(row.equipment_id,row.item_name,row.equipment_id,row.item_name,row.baselineDate,row.baselineMileage,
-   row.equipment_id,row.kind,row.equipment_id,row.kind);
+   row.equipment_id,row.kind,row.equipment_id,row.kind,row.equipment_id,row.kind,row.item_name);
  }
  if(automationSignature!==undefined) {
   sql+=` AND EXISTS(SELECT 1 FROM tuneup_automation_settings s JOIN tuneup_automation_approvals a
@@ -108,12 +118,12 @@ function uncoveredGuard(row:TuneupRow) {
   sql:`NOT EXISTS(SELECT 1 FROM tuneup_repair_cycles c JOIN repairs p ON p.id=c.repair_id AND p.equipment_id=c.equipment_id
    WHERE c.equipment_id=? AND c.rule_id=? AND (
     ((c.assignment_at=? OR c.assignment_at IS NULL) AND (c.baseline_key=? OR
-     ((? IS NULL OR c.id>(SELECT id FROM tuneup_repair_cycles WHERE repair_id=?)) AND c.baseline_key IN (?,?))))
+     (?=0 AND (? IS NULL OR c.id>(SELECT id FROM tuneup_repair_cycles WHERE repair_id=?)) AND c.baseline_key IN (?,?))))
     OR (lower(COALESCE(p.status,'')) NOT LIKE '%complete%' AND lower(COALESCE(p.status,'')) NOT LIKE '%cancel%')))
    AND NOT EXISTS(SELECT 1 FROM repairs p WHERE p.equipment_id=?
     AND lower(COALESCE(p.status,'')) NOT LIKE '%complete%' AND lower(COALESCE(p.status,'')) NOT LIKE '%cancel%'
     AND lower(trim(p.title))=lower(trim(?)))`,
-  values:[row.equipment_id,row.rule_id,row.assigned_at,keys.current,row.baselineRepairId,row.baselineRepairId,keys.assignedLegacy,keys.legacy,
+  values:[row.equipment_id,row.rule_id,row.assigned_at,keys.current,row.baselineSource==='verified'?1:0,row.baselineRepairId,row.baselineRepairId,keys.assignedLegacy,keys.legacy,
    row.equipment_id,row.item_name] as SqlValue[]
  };
 }
