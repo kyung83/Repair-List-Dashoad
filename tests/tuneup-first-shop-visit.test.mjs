@@ -61,11 +61,11 @@ test('unfinished tune-up requeues when manual repair closes, then reattaches to 
 });
 test('uncompleted tune-up is also safely requeued when PM or annual closes',async t=>{
  for(const kind of ['scheduled-pm','scheduled-annual']){
-  const f=setup(t);const parent=visit(f,kind);await offer(f.db,parent,1);
+  const f=fixture();try{f.addTruck(1);f.history(1);const parent=visit(f,kind);await offer(f.db,parent,1);
   f.sqlite.prepare("UPDATE repairs SET status='Completed' WHERE id=?").run(parent);
   assert.equal(getChild(f)[0].status,'Deferred to Next PM');
   assert.equal(f.sqlite.prepare('SELECT visit_repair_id FROM tuneup_shop_visit_links').get().visit_repair_id,null);
-  f.close();
+  }finally{f.close();}
  }
 });
 test('active tune-up labor blocks closing parent visit',async t=>{
