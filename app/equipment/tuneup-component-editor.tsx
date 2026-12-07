@@ -1,8 +1,8 @@
 "use client";
 import {useEffect,useState} from "react";
+import {TUNEUP_COMPONENT_KINDS as kinds} from '@/lib/tuneup-component-kinds';
 type Group={id:number;kind:string;name:string;active:number};
 type Assignment={equipment_id:number;kind:string;group_id:number};
-const kinds=[["engine","Engine"],["transmission","Transmission"],["air_dryer","Air dryer"],["heater","Auxiliary heater"],["general","General maintenance"]];
 export default function TuneupComponentEditor({equipmentId}:{equipmentId:number}){
  const [groups,setGroups]=useState<Group[]>([]),[assignments,setAssignments]=useState<Assignment[]>([]),[message,setMessage]=useState(""),[busy,setBusy]=useState(false),[ready,setReady]=useState(false);
  async function load(){const r=await fetch("/api/tuneup-groups",{cache:"no-store"});const d=await r.json();if(!r.ok)throw Error(d.error||"Component groups unavailable");setGroups(d.groups);setAssignments(d.assignments);setReady(true);}

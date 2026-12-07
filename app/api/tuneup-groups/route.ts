@@ -1,7 +1,7 @@
 import {env} from 'cloudflare:workers';
 import {getSessionUser} from '@/lib/auth';
+import {isTuneupComponentKind} from '@/lib/tuneup-component-kinds';
 
-const kinds=['engine','transmission','air_dryer','heater','general'];
 function id(v:unknown){const n=Number(v);if(!Number.isSafeInteger(n)||n<=0)throw new Error('Select a valid record.');return n;}
 function name(v:unknown){const s=String(v??'').trim();if(!s||s.length>120)throw new Error('Enter a name (120 characters maximum).');return s;}
 function num(v:unknown,min:number){if(v==null||v==='')return null;const n=Number(v);if(!Number.isSafeInteger(n)||n<min||n>100000000)throw new Error('Enter a valid whole number (100,000,000 maximum).');return n;}
@@ -22,7 +22,7 @@ export async function POST(req:Request){
  try{
  const b=await req.json() as Record<string,unknown>;const db=env.DB;
  if(b.action==='group'){
- const kind=String(b.kind);if(!kinds.includes(kind))throw new Error('Choose a component type.');
+ const kind=String(b.kind);if(!isTuneupComponentKind(kind))throw new Error('Choose a component type.');
  await db.prepare('INSERT INTO tuneup_component_groups(kind,name) VALUES(?,?)').bind(kind,name(b.name)).run();
  }else if(b.action==='rule'){
  const g=id(b.groupId);const miles=num(b.miles,1),days=num(b.days,1);

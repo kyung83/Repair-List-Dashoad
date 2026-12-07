@@ -50,17 +50,25 @@ export function fixture({through = Infinity} = {}) {
   sqlite.exec(`PRAGMA foreign_keys=ON;
     CREATE TABLE app_users(id INTEGER PRIMARY KEY, role TEXT NOT NULL DEFAULT 'manager', active INTEGER NOT NULL DEFAULT 1, display_name TEXT DEFAULT 'Test user');
     INSERT INTO app_users(id,role) VALUES(1,'admin'),(7,'mechanic');
-    CREATE TABLE equipment(id INTEGER PRIMARY KEY, unit TEXT NOT NULL, current_mileage INTEGER, active INTEGER NOT NULL DEFAULT 1,
+    CREATE TABLE equipment(id INTEGER PRIMARY KEY, unit TEXT NOT NULL, engine TEXT, current_mileage INTEGER, active INTEGER NOT NULL DEFAULT 1,
       archived_at TEXT, merged_into_equipment_id INTEGER, equipment_type TEXT NOT NULL DEFAULT 'truck');
     CREATE TABLE repairs(id INTEGER PRIMARY KEY AUTOINCREMENT,equipment_id INTEGER NOT NULL REFERENCES equipment(id),title TEXT NOT NULL,
       description TEXT,status TEXT NOT NULL,priority TEXT,source TEXT,maintenance_source_id TEXT,opened_at TEXT,updated_at TEXT);
     CREATE TABLE repair_labor_timers(repair_id INTEGER NOT NULL REFERENCES repairs(id),user_id INTEGER NOT NULL);
   `);
+  // Wrangler applies each D1 migration in a transaction, including deferred FK checks.
+  const applyMigration = name => {
+    sqlite.exec('BEGIN');
+    try {
+      sqlite.exec(readFileSync(resolve(root, 'migrations', name), 'utf8'));
+      sqlite.exec('COMMIT');
+    } catch (error) { sqlite.exec('ROLLBACK'); throw error; }
+  };
   // Apply the checked-in tune-up schema in production order, including later integrity migrations.
   const migrations = readdirSync(resolve(root, 'migrations'))
     .filter(name => /^\d+_/.test(name) && /tuneup/.test(name) && Number(name.split('_')[0]) <= through)
     .sort();
-  for (const file of migrations) sqlite.exec(readFileSync(resolve(root, 'migrations', file), 'utf8'));
+  for (const file of migrations) applyMigration(file);
 
   let beforeBatch, afterRead, failBatchAt = -1;
   const queries = [];
@@ -142,6 +150,6 @@ export function fixture({through = Infinity} = {}) {
     failBatch(index = 0) { failBatchAt = index; },
     count(table) { assert.match(table, /^[a-z_]+$/); return sqlite.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n; },
     close() { sqlite.close(); },
-    migrate(name) { sqlite.exec(readFileSync(resolve(root, 'migrations', name), 'utf8')); },
+    migrate: applyMigration,
   };
 }
