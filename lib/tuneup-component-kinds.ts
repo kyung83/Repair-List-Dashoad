@@ -5,6 +5,8 @@ export const TUNEUP_COMPONENT_KINDS = [
   ['heater', 'Auxiliary heater'],
   ['starting_batteries', 'Starting batteries'],
   ['agm_batteries', 'AGM batteries'],
+  ['power_steering', 'Power steering'],
+  ['differential', 'Differential fluid'],
   ['general', 'General maintenance'],
 ] as const;
 
