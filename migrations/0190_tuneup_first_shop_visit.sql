@@ -27,27 +27,11 @@ WHEN NEW.source IN ('manual','scheduled-pm','scheduled-annual','geotab-dvir','dv
 BEGIN
  SELECT RAISE(ABORT,'Stop labor on attached tune-up repairs before closing the shop visit.');
 END;
--- A PM or annual cannot be signed off with unfinished attached tune-up work,
--- matching the existing Future Repairs PM/Annual checklist close guard.
-CREATE TRIGGER IF NOT EXISTS trg_tuneup_maintenance_visit_close_guard
-BEFORE UPDATE OF status ON repairs
-WHEN NEW.source IN ('scheduled-pm','scheduled-annual')
- AND lower(COALESCE(NEW.status,'')) LIKE '%complete%'
- AND lower(COALESCE(OLD.status,'')) NOT LIKE '%complete%'
- AND EXISTS(
-  SELECT 1 FROM tuneup_shop_visit_links l JOIN repairs child ON child.id=l.repair_id
-  WHERE l.visit_repair_id=NEW.id
-   AND lower(COALESCE(child.status,'')) NOT LIKE '%complete%'
-   AND lower(COALESCE(child.status,'')) NOT LIKE '%cancel%'
- )
-BEGIN
- SELECT RAISE(ABORT,'Finish or explicitly defer attached tune-up work before completing the PM or Annual.');
-END;
--- Closing an ordinary repair/DVIR without finishing a tune-up returns it
+-- Closing a shop visit without finishing a tune-up returns it
 -- to the next visit rather than losing it or resetting its service interval.
 CREATE TRIGGER IF NOT EXISTS trg_tuneup_requeue_after_shop_visit
 AFTER UPDATE OF status ON repairs
-WHEN NEW.source IN ('manual','geotab-dvir','dvir-repair')
+WHEN NEW.source IN ('manual','scheduled-pm','scheduled-annual','geotab-dvir','dvir-repair')
  AND lower(COALESCE(NEW.status,'')) LIKE '%complete%'
  AND lower(COALESCE(OLD.status,'')) NOT LIKE '%complete%'
 BEGIN
