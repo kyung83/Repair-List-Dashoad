@@ -39,6 +39,7 @@ function migrate(f) {
 }
 
 function api(f) {
+  f.advanceToLatest();
   const load = productionModules({
     'cloudflare:workers': {env: {DB: f.db}},
     '@/lib/auth': {getSessionUser: async () => ({id: 1, role: 'admin', displayName: 'Test manager'})},
@@ -99,12 +100,17 @@ test('fluid migration preserves existing component types, assignment generations
       VALUES(1,19,'differential-installed',550000,'Existing differential override',1);
   `);
   f.history(2, {item:fluids.power_steering.item, date:'2025-01-01', mileage:100000});
-  const differential = (await f.rows()).find(row => row.equipment_id === 1 && row.rule_id === 19);
-  const completedId = await complete(f, differential, '2026-06-01', 700000);
-  const steering = await f.approve(2, 20);
-  const openId = Number((await f.createTuneupWorkOrder(f.db, steering, 1)).replace('repair-', ''));
-  f.sqlite.prepare('INSERT INTO repair_labor_timers(repair_id,user_id) VALUES(?,7)').run(openId);
-  await f.prepareTuneupCompletion(f.db, openId, 7, {tuneupServiceDate:'2026-11-01', tuneupServiceMileage:'800000'});
+  const completedId = 1, openId = 2;
+  f.sqlite.exec(`INSERT INTO repairs(id,equipment_id,title,status,source) VALUES
+      (1,1,'differential fluid','Assigned','tuneup'),(2,2,'Power Steering Fluid and Filter','Assigned','tuneup');
+    INSERT INTO tuneup_repair_cycles(equipment_id,rule_id,baseline_key,repair_id,created_by,assignment_at) VALUES
+      (1,19,'["differential-installed","2025-01-01",100000,null,10]',1,1,'differential-installed'),
+      (2,20,'["power-steering-original","2025-01-01",100000,null,null]',2,1,'power-steering-original');
+    INSERT INTO repair_labor_timers(repair_id,user_id) VALUES(1,7),(2,7);
+    INSERT INTO tuneup_completion_intents(repair_id,equipment_id,rule_id,assignment_at,service_date,mileage,completed_by) VALUES
+      (1,1,19,'differential-installed','2026-06-01',700000,7),(2,2,20,'power-steering-original','2026-11-01',800000,7);
+    UPDATE repairs SET status='Completed' WHERE id=1;
+    INSERT INTO tuneup_automation_approvals(equipment_id,rule_id,signature,approved_by) VALUES(2,20,'existing approval',1);`);
   const stableTables = ['tuneup_component_rules','tuneup_import_history','tuneup_repair_cycles','tuneup_service_completions',
     'tuneup_completion_intents','tuneup_unit_overrides','tuneup_replacement_baselines','repairs',
     'tuneup_automation_approvals','tuneup_automation_events','tuneup_automation_settings'];
@@ -127,6 +133,7 @@ test('fluid migration preserves existing component types, assignment generations
   const changedReplacement = f.sqlite.prepare('SELECT * FROM tuneup_component_replacements WHERE id=10').get();
   assert.equal(changedReplacement.kind,'differential');
   assert.deepEqual({...changedReplacement,kind:replacement.kind},{...replacement});
+  f.advanceToLatest();
   const row = (await f.rows()).find(item=>item.equipment_id===1&&item.rule_id===19);
   assert.equal(row.baselineRepairId,completedId); assert.equal(row.assigned_at,'differential-installed');
   assert.equal(row.mileage_interval,550000); assert.equal(row.nextMileage,1250000);

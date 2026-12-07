@@ -14,7 +14,7 @@ const groups:SetupGroup[]=[
     links:[
       {label:"PM Schedule Setup",href:"/pm-schedules",description:"Mileage and time-based PM schedules."},
       {label:"Custom PM Builder",href:"/maintenance-programs",description:"Build custom and rotational maintenance programs."},
-      {label:"Tune-Up Component Groups",href:"/tuneup-groups",description:"Configure engine and transmission groups, service intervals and truck assignments."},
+      {label:"Tune-Up Setup",href:"/tuneup-groups",description:"Add tune-up items, edit service intervals, and apply selections across the fleet."},
       {label:"PM & Annual Checklists",href:"/maintenance-checklists",description:"Inspection templates and required checklist items."},
       {label:"Annual Schedule Setup",href:"/annual-schedules",description:"Annual inspection scheduling rules."},
       {label:"PM Kits",href:"/pm-kits",description:"Standard parts kits for PM work."},

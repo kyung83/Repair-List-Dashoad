@@ -28,7 +28,7 @@ export function productionModules(overrides = {}) {
     modules.set(absolute, module.exports);
     const context = {
       module, exports: module.exports, Error, TypeError, RangeError, Date: TestDate, Intl,
-      JSON, Map, Set, Number, Object, Array, URL, URLSearchParams, Request, Response,
+      JSON, Map, Set, Number, Object, Array, URL, URLSearchParams, Request, Response, TextEncoder, TextDecoder,
       crypto: globalThis.crypto, console,
       require(name) {
         if (Object.hasOwn(overrides, name)) return overrides[name];
@@ -56,12 +56,14 @@ export function fixture({through = Infinity} = {}) {
       description TEXT,status TEXT NOT NULL,priority TEXT,source TEXT,maintenance_source_id TEXT,opened_at TEXT,updated_at TEXT);
     CREATE TABLE repair_labor_timers(repair_id INTEGER NOT NULL REFERENCES repairs(id),user_id INTEGER NOT NULL);
   `);
+  const appliedMigrations = new Set();
   // Wrangler applies each D1 migration in a transaction, including deferred FK checks.
   const applyMigration = name => {
     sqlite.exec('BEGIN');
     try {
       sqlite.exec(readFileSync(resolve(root, 'migrations', name), 'utf8'));
       sqlite.exec('COMMIT');
+      appliedMigrations.add(name);
     } catch (error) { sqlite.exec('ROLLBACK'); throw error; }
   };
   // Apply the checked-in tune-up schema in production order, including later integrity migrations.
@@ -151,5 +153,9 @@ export function fixture({through = Infinity} = {}) {
     count(table) { assert.match(table, /^[a-z_]+$/); return sqlite.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n; },
     close() { sqlite.close(); },
     migrate: applyMigration,
+    advanceToLatest() {
+      const files = readdirSync(resolve(root, 'migrations')).filter(name => /^\d+_/.test(name) && /tuneup/.test(name)).sort();
+      for (const file of files) if (!appliedMigrations.has(file)) applyMigration(file);
+    },
   };
 }
