@@ -1,3 +1,4 @@
+import {customLookupSummary} from '@/lib/report-center-custom-summary.mjs';
 'use client';
 import {useEffect,useMemo,useState} from 'react';
 import {dimensions,groups,metric,type AnalysisRow,type Dataset,type Metric,type Cell} from '@/lib/report-center-model';
@@ -38,6 +39,8 @@ export default function ComparisonWorkspace({dataA,dataB,partialA,partialB,conte
  const combined=useMemo(()=>[...dataA[dataset],...(dataB?.[dataset]??[])],[dataA,dataB,dataset]);
  const rowsA=useMemo(()=>applies(dataA[dataset],rules,dataset,includeCleared),[dataA,dataset,rules,includeCleared]);
  const rowsB=useMemo(()=>applies(dataB?.[dataset]??[],rules,dataset,includeCleared),[dataB,dataset,rules,includeCleared]);
+ const matchingA=useMemo(()=>customLookupSummary(rowsA,dataset),[rowsA,dataset]);
+ const matchingB=useMemo(()=>customLookupSummary(rowsB,dataset),[rowsB,dataset]);
  const comparing=!!dataB;
  const partial=partialA[dataset]||Boolean(partialB?.[dataset]);
  const context=contextA+(comparing?' | B: '+contextB:'')+(rules.some(r=>r.value)?' | '+rules.filter(r=>r.value).map(r=>r.field+' = '+r.value).join('; '):'')+(dataset==='breakdowns'&&!includeCleared?' | Not-a-breakdown records excluded':'');
@@ -75,6 +78,18 @@ export default function ComparisonWorkspace({dataA,dataB,partialA,partialB,conte
   {dataset==='parts'&&<p className={styles.muted}>Parts are the existing summarized current-system part usage, not imported historical line-level part numbers. Repair and unit counts per part may overlap across different parts; their sums are not unique repair or unit counts.</p>}
   {dataset==='breakdowns'&&<p className={styles.muted}>Averages use only known timestamps. Missing rolling times are counted separately; administrative closeout is not downtime. Tire groupings compare the recorded set of positions; use the classic position-specific filter for an individual tire.</p>}
   {comparing&&<p className={styles.muted}>Δ = A minus B. Percentage change uses B as the baseline; a zero or missing baseline is shown as unknown.</p>}
+ </section>
+ <section className={styles.panel} aria-label="Custom lookup filtered totals">
+   <div className={styles.line}><div><h2>Custom lookup · filtered totals</h2><p className={styles.muted}>These totals use the matching records after your custom filters. The Fleet Overview cards use the broader Report Scope above.</p></div></div>
+   <div className={styles.metrics}>
+    <article className={styles.metric}><span>Matching records</span><strong>{matchingA.records.toLocaleString()}</strong>{comparing&&<small>B: {matchingB.records.toLocaleString()}</small>}</article>
+    <article className={styles.metric}><span>Matching cost</span><strong>{formatValue(matchingA.totalCost,{key:'totalCost',label:'Total cost',format:'money'})}</strong>{comparing&&<small>B: {formatValue(matchingB.totalCost,{key:'totalCost',label:'Total cost',format:'money'})}</small>}</article>
+    {dataset==='breakdowns'&&<>
+     <article className={styles.metric}><span>Known downtime</span><strong>{formatValue(matchingA.knownDowntime?matchingA.downtimeHours:null,{key:'downtimeHours',label:'Known downtime',format:'hours'})}</strong><small>{matchingA.knownDowntime} of {matchingA.records} have Rolling times</small>{comparing&&<small>B: {formatValue(matchingB.knownDowntime?matchingB.downtimeHours:null,{key:'downtimeHours',label:'Known downtime',format:'hours'})}</small>}</article>
+     <article className={styles.metric}><span>Unknown downtime</span><strong>{matchingA.missingDowntime.toLocaleString()}</strong><small>Unrecorded Rolling times are never counted as zero</small>{comparing&&<small>B: {matchingB.missingDowntime.toLocaleString()}</small>}</article>
+    </>}
+   </div>
+   {dataset==='breakdowns'&&<p className={styles.muted}>Missing Rolling timestamps or invoices cannot increase recorded downtime or cost. Linked roadside repair costs are already counted in the Repair / RO dataset.</p>}
  </section>
  <section className={styles.panel}><h2>Comparison totals</h2><div className={styles.metrics}>{selected.map(m=>{const a=metric(rowsA,m.key),b=metric(rowsB,m.key);return <button key={m.key} type="button" className={styles.metric} onClick={()=>{setDimension('__all');setSecondary('');setDrill(JSON.stringify(['All selected']));}}><span>{m.label}</span><strong>{formatValue(a,{key:m.key,label:m.label,format:m.format})}</strong>{comparing&&<small>B: {formatValue(b,{key:m.key,label:m.label,format:m.format})}</small>}<small>Inspect matching records</small></button>})}</div>{!selected.length&&<p className={styles.muted}>Choose at least one metric.</p>}{partial&&<p className={styles.warning}>At least one cohort reached a source row limit. These are loaded-record comparisons, not complete fleet-wide totals.</p>}</section>
  {chartMetric&&top.length>0&&dimension!=='__all'&&<section className={styles.panel}><h2>Leading groups · {chartMetric.label}</h2><p className={styles.muted}>Top 8 by cohort A. {comparing?'Green = A; gray = B.':''}</p>{top.map(row=><div key={row.key} style={{margin:'9px 0'}}><div className={styles.line}><button className={styles.sort} onClick={()=>setDrill(row.key)}>{String(row.fields.group)}</button><span className={styles.number}>{formatValue(row.fields['a_'+chartMetric.key],{key:chartMetric.key,label:chartMetric.label,format:chartMetric.format})}{comparing?' / '+formatValue(row.fields['b_'+chartMetric.key],{key:chartMetric.key,label:chartMetric.label,format:chartMetric.format}):''}</span></div><div className={styles.barTrack}><div className={styles.bar} style={{width:Math.min(100,Math.abs(Number(row.fields['a_'+chartMetric.key])||0)/max*100)+'%'}}/></div>{comparing&&<div className={styles.barTrack}><div className={styles.bar} style={{background:'#9daaa6',width:Math.min(100,Math.abs(Number(row.fields['b_'+chartMetric.key])||0)/max*100)+'%'}}/></div>}</div>)}</section>}
