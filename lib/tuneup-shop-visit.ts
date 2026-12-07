@@ -40,7 +40,6 @@ export async function offerTuneupsAtShopVisit(db:D1Database,visitRepairId:number
        AND lower(COALESCE(child.status,'')) NOT LIKE '%cancel%'
       ON CONFLICT(repair_id) DO UPDATE SET visit_repair_id=excluded.visit_repair_id,linked_at=CURRENT_TIMESTAMP
       WHERE tuneup_shop_visit_links.visit_repair_id IS NULL
-        OR tuneup_shop_visit_links.visit_repair_id=excluded.visit_repair_id
         OR EXISTS(SELECT 1 FROM repairs old WHERE old.id=tuneup_shop_visit_links.visit_repair_id
           AND (lower(COALESCE(old.status,'')) LIKE '%complete%' OR lower(COALESCE(old.status,'')) LIKE '%cancel%'))`)
      .bind(visitRepairId,repairId,row.assigned_at),
