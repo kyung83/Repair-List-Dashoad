@@ -77,6 +77,7 @@ fi
 echo "Running local D1 integration scenarios..."
 bash "${project_root}/scripts/test-parts-inventory-v2-d1.sh"
 bash "${project_root}/scripts/test-checklist-editor-d1.sh"
+bash "${project_root}/scripts/test-tuneup-battery-d1.sh"
 
 echo "Running bounded vinext/Cloudflare build..."
 timeout \
