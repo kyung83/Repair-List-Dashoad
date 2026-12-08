@@ -125,7 +125,7 @@ export default function PartsDeskPage(){
       if(!r.ok||!p.ok)throw new Error(p.error||(repeat?'Previous one-time part could not be received again.':'One-time part could not be created.'));
       setMessage(repeat
         ?`${p.partNumber||oneTime.partNumber} reused — ${n(Number(p.quantity||quantity))} received at ${p.warehouseName||oneTime.warehouseCode}. Same part number and repair history retained.`
-        :`${p.partNumber||"One-time part"} created with ${n(Number(p.quantity||quantity))} available at ${p.warehouseName||oneTime.warehouseCode}. Techs can now find it in normal Part Lookup.`);
+        :`${p.partNumber||"One-time part"} created with ${n(Number(p.quantity||quantity))} available at ${p.warehouseName||oneTime.warehouseCode}. The linked job keeps its request in the ready queue until the technician uses it.`);
       setShowOneTime(false);setOneTime(blankOneTime);await load();
     }catch(e){setMessage(e instanceof Error?e.message:'One-time part could not be created.')}finally{setBusy("")}
   }
@@ -258,6 +258,7 @@ export default function PartsDeskPage(){
     <section style={panel}><p style={eyebrow}>STOCK ORDER HISTORY</p><h2 style={title}>Who ordered it?</h2>{(data?.orderHistory??[]).filter(item=>yard==='ALL'||item.warehouseCode===yard).map(item=><div key={item.id} style={queueCard}><strong>{item.partNumber}</strong> — {item.description}<div style={muted}>Qty {n(item.quantity)} · {item.warehouseCode} · Ordered by {item.orderedBy||'Unknown'} · {new Date(item.orderedAt.replace(' ','T')+'Z').toLocaleString()}</div></div>)}</section>
     {phoneRequest&&<div style={modalBackdrop}><form onSubmit={savePhone} role="dialog" aria-modal="true" aria-label="Phone order" style={modal}>
       <div style={{gridColumn:'1 / -1'}}><h2 style={title}>Ordered by phone</h2><p>Unit {phoneRequest.unit} · {phoneRequest.requestedText} · Qty {n(phoneRequest.requestedQuantity)}</p><p style={muted}>Only the dealer is required. Your name and the order time are saved automatically.</p></div>
+      {message&&<div role="alert" style={{...notice,gridColumn:"1 / -1"}}>{message}</div>}
       <label style={field}>Dealer<input autoFocus required maxLength={180} value={phone.dealerName} onChange={e=>setPhone(v=>({...v,dealerName:e.target.value}))} style={input}/></label>
       <label style={field}>Part number — add later<input maxLength={120} placeholder="Dealer is looking it up" value={phone.partNumber} onChange={e=>setPhone(v=>({...v,partNumber:e.target.value}))} style={input}/></label>
       <label style={field}>Expected arrival — optional<input type="date" value={phone.expectedArrival} onChange={e=>setPhone(v=>({...v,expectedArrival:e.target.value}))} style={input}/></label>
