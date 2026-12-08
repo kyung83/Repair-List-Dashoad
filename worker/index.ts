@@ -2,7 +2,8 @@ import {runTuneupAutomation} from '../lib/tuneup-automation';
 /** Cloudflare Worker entry point for the Norlow repair and inventory application. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from 'vinext/server/image-optimization';
 import handler from 'vinext/server/app-router-entry';
-import { appUserCount, authenticateUser, createSession, getSessionUser, sessionCookie, type AppUser } from '../lib/auth';
+import { appUserCount, authenticateUser, createSession, deleteSession, getSessionUser, sessionCookie, type AppUser } from '../lib/auth';
+import {createMobileGateway} from '../lib/mobile-gateway';
 import { syncBreakdownDriverDirectory } from '../lib/breakdown-driver-directory';
 import { checkBreakdownRolling } from '../lib/breakdown-rolling-review';
 import { syncGeotabDvir } from '../lib/geotab';
@@ -17,6 +18,8 @@ interface Env {
   FILES: R2Bucket;
   GEOTAB_CONFIG_PRIVATE_KEY?: string;
   AUTH_BOOTSTRAP_TOKEN?: string;
+  MOBILE_APP_ENABLED?: string;
+  MOBILE_APP_WRITES_ENABLED?: string;
   IMAGES: {
     input(stream: ReadableStream): {
       transform(options: Record<string, unknown>): {
@@ -287,9 +290,14 @@ async function restrictDispatchRepairBoard(request: Request, env: Env, response:
   }
 }
 
+const mobileGateway=createMobileGateway({authenticateUser,createSession,getSessionUser,deleteSession});
 const worker = {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
+    if(url.pathname.startsWith('/api/mobile/v1/'))return mobileGateway(request,{
+      db:env.DB,enabled:env.MOBILE_APP_ENABLED==='true',writesEnabled:env.MOBILE_APP_WRITES_ENABLED==='true',
+      next:forwarded=>worker.fetch(forwarded,env,ctx),
+    });
     if (url.pathname === '/api/auth/login') return handleLogin(request, env, url);
     if (url.pathname === '/_vinext/image') {
       const allowedWidths = [...DEFAULT_DEVICE_SIZES, ...DEFAULT_IMAGE_SIZES];

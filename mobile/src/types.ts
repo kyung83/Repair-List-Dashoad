@@ -1,0 +1,12 @@
+export type Role='mechanic'|'manager'|'admin';
+export type User={id:number;username:string;displayName:string;role:Role;technicianId:number|null};
+export type Job={id:string;unit:string;issue:string;status:string;assignedTo:string;technicianId:number|null;teamIds?:number[];location?:string;source?:string;equipmentType?:string;outOfService?:boolean;priority?:string;laborHours?:number;driverDvirNotes?:string};
+export type Part={id:number;partNumber:string;description:string;quantityOnHand:number;available?:number;inventoryClass?:'stock'|'one_time';warehouseStocks?:{warehouseCode:string;warehouseName:string;available:number}[]};
+export type PartRequest={id:number;repairId:string;partId:number;partNumber:string;description:string;reservedQuantity:number;shortageQuantity:number;remainingQuantity:number;status?:string};
+export type Shop={user:User;repairs:Job[];parts:Part[];partRequests:PartRequest[];activeTimer:{repairId:string;startedAt:string;unit:string;title:string}|null};
+export type Review={ok:boolean;canCorrect:boolean;parts:{partId:number;partNumber:string;description:string;quantity:number}[];notes:{id:number;detail:string;technician:string;createdAt:string}[];requests:PartRequest[];unmatchedRequests:{id:number;requestedText:string;requestedQuantity:number;status:string;orderedAt?:string;dealerName?:string;dealerPartNumber?:string}[]};
+export type PhoneRequest={id:number;requestedText:string;requestedQuantity:number;unit:string;warehouseCode:string;orderedAt?:string;orderedBy?:string;dealerName?:string;dealerPartNumber?:string;expectedArrival?:string;orderReference?:string};
+export type PartReturn={id:number;partNumber:string;description:string;unit:string;quantity:number;status:string;reason:string;returnReference:string};
+export type Desk={unmatchedPartRequests:PhoneRequest[];partReturns:PartReturn[];summary:{waitingJobs:number;readyJobs:number;unmatchedParts:number};requests:PartRequest[]};
+export type Board={repairs:Job[];technicians:{id:number;name:string}[];summary?:{total:number;oos:number}};
+export type Result={ok?:boolean;error?:string;quantity?:number;waitingOnPart?:boolean;nextRepairId?:string|null;activeLaborContinues?:boolean;[key:string]:unknown};

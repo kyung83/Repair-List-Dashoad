@@ -1,0 +1,62 @@
+name: Build Norlo Repairs practice app
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ['mobile/**', 'lib/mobile-gateway.ts', 'worker/index.ts', '.github/workflows/mobile-app.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: norlo-mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-practice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      EXPO_PUBLIC_APP_MODE: practice
+      EXPO_NO_TELEMETRY: '1'
+      CI: '1'
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Bundle Android, iPhone and web practice screens
+        run: npx expo export --platform all
+      - name: Generate native Android practice project
+        run: npx expo prebuild --platform android --no-install
+      - name: Build self-contained practice APK
+        run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --max-workers=2
+        working-directory: mobile/android
+        env:
+          GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx4g -Dkotlin.daemon.jvm.options=-Xmx2g
+      - name: Upload practice app and browser preview
+        uses: actions/upload-artifact@v5
+        with:
+          name: Norlo-Repairs-Practice-Android
+          path: mobile/android/app/build/outputs/apk/release/*.apk
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Norlo-Repairs-Practice-Web
+          path: mobile/dist
+          retention-days: 14
