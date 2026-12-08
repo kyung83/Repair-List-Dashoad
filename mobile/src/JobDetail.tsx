@@ -2,6 +2,7 @@ import React,{useEffect,useState} from 'react';
 import {Image,ScrollView,Text,View} from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
+import {File} from 'expo-file-system';
 import {Button,Card,Empty,Field,Sheet,Tag,c,s} from './ui';
 import {elapsed,isComplete,isManager,positiveQuantity} from './model';
 import {photoSource,liveMode} from './api';
@@ -32,7 +33,7 @@ export function JobDetail({job,user,shop,board,call,run,busy,writable,revision,a
       if(image.canceled)return;
       const asset=image.assets[0];const resized=await ImageManipulator.manipulateAsync(asset.uri,asset.width>1600?[{resize:{width:1600}}]:[],{compress:.75,format:ImageManipulator.SaveFormat.JPEG});
       if(addPracticePhoto){addPracticePhoto(job.id,resized.uri,text);setPhotos(p=>[...p,{id:Date.now(),url:resized.uri,note:text}]);setForm(null);return}
-      const blob=await fetch(resized.uri).then(r=>r.blob());if(blob.size>10*1024*1024)throw Error('Photo is too large. Choose a smaller photo.');
+      const blob=new File(resized.uri);if(blob.size>10*1024*1024)throw Error('Photo is too large. Choose a smaller photo.');
       await call('/photos?raw=1&repairId='+encodeURIComponent(job.id)+'&fileName=repair-photo.jpg&note='+encodeURIComponent(text),{method:'POST',raw:blob,contentType:'image/jpeg'});
       const result=await call<{photos:typeof photos}>('/photos?repairId='+encodeURIComponent(job.id));setPhotos(result.photos);setForm(null);
     }catch(e){setError(e instanceof Error?e.message:'Photo could not be uploaded.')}finally{setLocalBusy(false)}

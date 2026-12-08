@@ -1,4 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
+import {fetch} from 'expo/fetch';
 import {Platform} from 'react-native';
 import type {Result,User} from './types';
 import {serverOrigin} from './model';
@@ -9,6 +10,7 @@ const origin=mode==='live'?serverOrigin(configured):'';
 const tokenKey='norlo-repairs.session.v1';
 let token:string|null=null;
 export const liveMode=mode==='live';
+export class SessionExpired extends Error{}
 export async function restoreToken(){if(!liveMode||Platform.OS==='web')return null;token=await SecureStore.getItemAsync(tokenKey);return token;}
 export async function forgetToken(){token=null;if(Platform.OS!=='web')await SecureStore.deleteItemAsync(tokenKey);}
 export async function request<T=Result>(path:string,options:{method?:string;body?:unknown;raw?:Blob;contentType?:string}={}):Promise<T>{
@@ -21,7 +23,7 @@ export async function request<T=Result>(path:string,options:{method?:string;body
       headers:{...(token?{Authorization:`Bearer ${token}`}:{ } ),...(options.raw?{'Content-Type':options.contentType??'image/jpeg'}:options.body?{'Content-Type':'application/json'}:{})},
       body:options.raw??(options.body?JSON.stringify(options.body):undefined)});
     const payload=await response.json() as T&{error?:string};
-    if(response.status===401&&path!=='/session'){await forgetToken();throw new Error('Your session expired. Sign out, then sign in again.');}
+    if(response.status===401&&path!=='/session'){await forgetToken();throw new SessionExpired('Your session expired. Sign in again to continue your shift.');}
     if(!response.ok)throw new Error(payload.error??'The server could not save this change.');
     return payload;
   }catch(error){if(error instanceof Error&&error.name==='AbortError')throw new Error('Connection timed out. Refresh before trying this change again.');throw error;}finally{clearTimeout(timeout)}
