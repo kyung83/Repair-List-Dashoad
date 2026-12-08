@@ -1,4 +1,7 @@
 import { isRepairTeamMember } from '@/lib/repair-team';
+import {autoWaitAfterRequest} from '@/lib/shop-part-wait';
+import {POST as shopPOST} from '../route';
+import {reportReservedWrongPart} from '@/lib/part-order-tracking';
 import { env } from 'cloudflare:workers';
 import { getSessionUser } from '@/lib/auth';
 import { allocateWaitingForPart, normalizeWarehouseCode } from '@/lib/parts-lifecycle';
@@ -54,6 +57,10 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json() as Record<string, unknown>;
+    const wrongPart=body.action==='wrongPart';
+    const reason=String(body.reason??'Wrong part / does not fit').trim().slice(0,300);
+    const operationKey=wrongPart?String(body.operationKey??'').trim().slice(0,120):'';
+    if(wrongPart&&!operationKey)throw new Error('A return tracking key is required.');
     const repairId = numericRepairId(body.repairId);
     const partId = Number(body.partId ?? 0);
     if (!repairId || !Number.isInteger(partId) || partId <= 0) {
@@ -96,6 +103,13 @@ export async function POST(request: Request) {
       WHERE id = ?
     `).bind(partId).first<{ id:number; part_number:string; description:string }>();
     if (!part) throw new Error('Part was not found.');
+
+    if(wrongPart&&Number(body.requestId)>0){
+      const result=await reportReservedWrongPart(env.DB,{requestId:Number(body.requestId),repairId,partId,userId:user.id,technicianId:user.technicianId,operationKey,reason});
+      const waiting=await autoWaitAfterRequest(env.DB,shopPOST,{url:request.url,headers:new Headers(request.headers)},
+        {id:user.id,technicianId:user.technicianId},repairId,`Wrong part: ${part.part_number}. Waiting for replacement.`);
+      return Response.json({...result,...waiting,wrongPart:true});
+    }
 
     const applied = await env.DB.prepare(`
       SELECT rp.id, rp.quantity, rp.warehouse_stock_id,
@@ -160,6 +174,13 @@ export async function POST(request: Request) {
 
     const statements:D1PreparedStatement[] = [];
     for (const [stockId, value] of stockReturns) {
+      if(wrongPart){
+        statements.push(env.DB.prepare(`
+          INSERT INTO part_return_requests(repair_id,part_id,warehouse_id,quantity,reported_by_user_id,reason,operation_key)
+          VALUES(?,?,?,CASE WHEN EXISTS(SELECT 1 FROM repair_parts WHERE repair_id=? AND part_id=?) THEN ? ELSE NULL END,?,?,?)
+        `).bind(repairId,partId,value.warehouseId,repairId,partId,value.quantity,user.id,reason,`${operationKey}:${stockId}`));
+        continue;
+      }
       statements.push(
         env.DB.prepare(`
           UPDATE part_warehouse_stock
@@ -221,16 +242,30 @@ export async function POST(request: Request) {
       `).bind(partId, partId),
       env.DB.prepare(`
         INSERT INTO repair_job_events (repair_id, user_id, technician_id, action, detail)
-        VALUES (?, ?, ?, 'part_use_reversed', ?)
+        VALUES (?, ?, ?, ?, ?)
       `).bind(
         repairId,
         user.id,
         user.technicianId ?? repair.technician_id,
-        `${user.displayName} removed ${totalQuantity} x ${part.part_number} from the repair and returned it to inventory.`.slice(0, 500),
+        wrongPart?'wrong_part_reported':'part_use_reversed',
+        wrongPart?`${user.displayName} reported ${totalQuantity} x ${part.part_number} as wrong. Held for dealer return; replacement requested.`:`${user.displayName} removed ${totalQuantity} x ${part.part_number} from the repair and returned it to inventory.`.slice(0, 500),
       ),
     );
 
+    if(wrongPart){
+      const warehouseCode=[...stockReturns.values()][0].warehouseCode;
+      statements.push(env.DB.prepare(`INSERT INTO unmatched_part_requests
+        (repair_id,requested_text,requested_quantity,warehouse_code,requested_by_user_id,technician_id)
+        VALUES(?,?,?,?,?,?)`).bind(repairId,`Replacement needed: ${part.description}`.slice(0,180),totalQuantity,warehouseCode,user.id,user.technicianId??repair.technician_id));
+    }
+
     await env.DB.batch(statements);
+
+    const waiting=wrongPart?await autoWaitAfterRequest(env.DB,shopPOST,
+      {url:request.url,headers:new Headers(request.headers)},
+      {id:user.id,technicianId:user.technicianId},repairId,
+      `Wrong part: ${totalQuantity} x ${part.part_number}. Waiting for replacement. ${reason}`,
+    ):{};
 
     const remaining = await env.DB.prepare(`
       SELECT p.part_number, SUM(rp.quantity) AS quantity
@@ -253,6 +288,7 @@ export async function POST(request: Request) {
 
     return Response.json({
       ok:true,
+      ...waiting,wrongPart,
       repairId:`repair-${repairId}`,
       partId,
       partNumber:part.part_number,
@@ -262,3 +298,4 @@ export async function POST(request: Request) {
     return Response.json({ error:error instanceof Error ? error.message : 'Applied part could not be removed.' }, { status:400, headers:{ 'cache-control':'no-store' } });
   }
 }
+

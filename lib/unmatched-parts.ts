@@ -48,6 +48,7 @@ export type UnmatchedPartRequestView = {
   createdAt:string;
   updatedAt:string;
   repairStatus:string;
+  dealerName:string;dealerPartNumber:string;orderReference:string;expectedArrival:string;orderedAt:string;orderedBy:string;
 };
 
 export async function requestUnmatchedPart(
@@ -118,12 +119,14 @@ export async function requestUnmatchedPart(
 export async function getUnmatchedPartRequests(db:D1Database):Promise<UnmatchedPartRequestView[]> {
   const rows = await db.prepare(`
     SELECT q.id, q.repair_id, q.requested_text, q.requested_quantity, q.warehouse_code,
-           q.created_at, q.updated_at,
+           q.created_at, q.updated_at,q.dealer_name,q.dealer_part_number,q.order_reference,q.expected_arrival,q.ordered_at,
+           COALESCE(u.display_name,u.username,'') AS ordered_by,
            COALESCE(e.unit, '') AS unit, r.technician_id, COALESCE(r.status,'') AS repair_status,
            COALESCE(t.name, '') AS technician_name, COALESCE(r.priority, '2') AS priority,
            COALESCE(e.out_of_service, 0) AS out_of_service
     FROM unmatched_part_requests q
     JOIN repairs r ON r.id = q.repair_id
+    LEFT JOIN app_users u ON u.id=q.ordered_by_user_id
     LEFT JOIN equipment e ON e.id = r.equipment_id
     LEFT JOIN technicians t ON t.id = r.technician_id
     WHERE q.status = 'open'
@@ -134,6 +137,7 @@ export async function getUnmatchedPartRequests(db:D1Database):Promise<UnmatchedP
     id:number;repair_id:number;requested_text:string;requested_quantity:number;warehouse_code:string;
     created_at:string;updated_at:string;unit:string;technician_id:number|null;technician_name:string;
     priority:string;out_of_service:number;repair_status:string;
+    dealer_name:string;dealer_part_number:string;order_reference:string;expected_arrival:string;ordered_at:string;ordered_by:string;
   }>();
 
   return rows.results.map(row=>({
@@ -151,15 +155,18 @@ export async function getUnmatchedPartRequests(db:D1Database):Promise<UnmatchedP
     createdAt:row.created_at,
     updatedAt:row.updated_at,
     repairStatus:row.repair_status,
+    dealerName:row.dealer_name,dealerPartNumber:row.dealer_part_number,orderReference:row.order_reference,
+    expectedArrival:row.expected_arrival,orderedAt:row.ordered_at,orderedBy:row.ordered_by,
   }));
 }
 
-export async function handleUnmatchedPartRequest(db:D1Database, requestId:number) {
+export async function handleUnmatchedPartRequest(db:D1Database, requestId:number, reason='') {
+  if(!reason.trim())throw new Error('Enter why this request is being canceled.');
   const result = await db.prepare(`
     UPDATE unmatched_part_requests
-    SET status='handled', handled_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP
+    SET status='handled', close_reason=?, handled_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP
     WHERE id = ? AND status = 'open'
-  `).bind(requestId).run();
+  `).bind(reason.trim().slice(0,300),requestId).run();
   if (Number(result.meta.changes ?? 0) === 0) throw new Error('Unmatched part request was not found or is already handled.');
   return {ok:true,requestId};
 }
@@ -186,7 +193,7 @@ export async function matchUnmatchedPartRequestToCatalog(
   if(!warehouseCode)throw new Error('Choose the warehouse that will supply this technician request.');
   const [warehouse,part,repair]=await Promise.all([
     db.prepare('SELECT id,code FROM warehouses WHERE code=? AND active=1').bind(warehouseCode).first<{id:number;code:string}>(),
-    db.prepare("SELECT id,part_number FROM parts WHERE id=? AND active=1 AND deleted_at IS NULL AND COALESCE(inventory_class,'stock')='stock'").bind(partId).first<{id:number;part_number:string}>(),
+    db.prepare("SELECT id,part_number FROM parts WHERE id=? AND active=1 AND deleted_at IS NULL").bind(partId).first<{id:number;part_number:string}>(),
     db.prepare("SELECT id,COALESCE(status,'') AS status FROM repairs WHERE id=?").bind(request.repair_id).first<{id:number;status:string}>(),
   ]);
   if(!warehouse)throw new Error('Selected parts warehouse is not active.');
@@ -206,9 +213,9 @@ export async function matchUnmatchedPartRequestToCatalog(
     `).bind(request.repair_id,partId,warehouse.id,quantity,input.userId??null),
     db.prepare(`
       UPDATE unmatched_part_requests
-      SET status='handled',handled_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP
+      SET status='handled',matched_part_id=?,handled_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP
       WHERE id=? AND status='open'
-    `).bind(requestId),
+    `).bind(partId,requestId),
   ]);
 
   return {
@@ -221,3 +228,4 @@ export async function matchUnmatchedPartRequestToCatalog(
     requestedQuantity:quantity,
   };
 }
+

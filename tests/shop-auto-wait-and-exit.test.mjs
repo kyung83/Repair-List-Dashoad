@@ -7,6 +7,7 @@ const currentWork=readFileSync(new URL('../app/shop/current-work-home.tsx',impor
 const tools=readFileSync(new URL('../app/shop/technician-repair-tools-v2.tsx',import.meta.url),'utf8');
 const shopRoute=readFileSync(new URL('../app/api/shop/route.ts',import.meta.url),'utf8');
 const unmatchedRoute=readFileSync(new URL('../app/api/shop/unmatched-part/route.ts',import.meta.url),'utf8');
+const unmatchedWait=readFileSync(new URL('../lib/shop-part-wait.ts',import.meta.url),'utf8');
 const unmatchedLib=readFileSync(new URL('../lib/unmatched-parts.ts',import.meta.url),'utf8');
 
 test('mobile repair actions use Done Working instead of a separate Skip for Now tile',()=>{
@@ -37,8 +38,8 @@ test('automatic waiting reuses the normal repair outcome so labor is saved and n
 
 test('typed unmatched part requests also auto-wait instead of requiring another technician button',()=>{
   assert.match(unmatchedRoute,/autoWaitAfterRequest/);
-  assert.match(unmatchedRoute,/action:'repairOutcome'/);
-  assert.match(unmatchedRoute,/outcome:'waiting_part'/);
+  assert.match(unmatchedWait,/action:'repairOutcome'/);
+  assert.match(unmatchedWait,/outcome:'waiting_part'/);
   assert.match(unmatchedRoute,/awaitingParts:true/);
 });
 
@@ -82,3 +83,4 @@ test('automatic waiting does not delete used inventory or existing part demand',
   assert.doesNotMatch(unmatchedRoute,/DELETE FROM repair_parts/);
   assert.doesNotMatch(unmatchedRoute,/DELETE FROM repair_part_requests/);
 });
+

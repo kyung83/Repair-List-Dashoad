@@ -23,7 +23,7 @@ Keep future changes small: build UI on an existing seam in one PR; collapse a ve
 | Repair Board API | `app/api/repair-board/route.ts` | Current route wrapper around Repair Board behavior. `original.ts` remains an implementation dependency until deliberately folded into one file. |
 | PM / Annual setup | `app/pm-schedules/page.tsx`, `app/annual-schedules/page.tsx` | Setup/calculation screens, not the daily manager work queue. |
 | Planned future repairs | `app/next-pm-repairs/page.tsx` | Adds work to the next PM or Annual. |
-| Parts Desk | `app/parts-desk/page.tsx` | Daily shortages, receiving, reservations and stock work. |
+| Parts Desk | `app/parts-desk/page.tsx` | Phone orders stay linked to unmatched requests and accept the dealer part number later. Receiving a one-time part converts the unmatched request into catalog job demand, preserving the ready queue until used. Wrong applied or reserved parts are held outside usable stock in `part_return_requests`; Parts Desk tracks return and credit references. Migration `0191_part_order_tracking.sql` is required before this release. |
 | Outside Repairs | `app/outside-work/intake-v3.tsx` | Current outside-work shell. Its create flow still composes `intake-v2.tsx`; that intake uses `invoice-parser-v3.js`, which builds on `invoice-parser-v2.js` and the base parser. These are live dependencies, not removable duplicates. |
 | Roadside driver report | `app/report-breakdown/page.tsx` | Driver submission form. Initial public breakdown POSTs are capped at 30 per 15 minutes per connecting IP before multipart form processing. Do not simplify this flow without an explicit scoped request. |
 | Roadside driver follow-up | `app/report-breakdown/driver-followup.tsx` | Tech arrived, receipt, rolling workflow. |
