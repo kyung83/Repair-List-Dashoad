@@ -107,10 +107,11 @@ export async function GET(request: Request) {
       }>(),
       env.DB.prepare(`
         SELECT q.id, q.part_id, p.part_number, p.description,
-               q.requested_quantity, q.reserved_quantity, q.used_quantity,
+               q.requested_quantity, COALESCE(d.reserved_quantity,0) AS reserved_quantity, q.used_quantity,
                q.status, q.created_at, q.updated_at
         FROM repair_part_requests q
         JOIN parts p ON p.id = q.part_id
+        LEFT JOIN derived_repair_part_reservations d ON d.request_id=q.id
         WHERE q.repair_id = ?
         ORDER BY q.created_at ASC, q.id ASC
       `).bind(id).all<{
@@ -127,13 +128,13 @@ export async function GET(request: Request) {
       }>(),
       env.DB.prepare(`
         SELECT q.id,q.requested_text,q.requested_quantity,q.warehouse_code,
-               q.status,q.created_at,q.updated_at
+               q.status,q.created_at,q.updated_at,q.ordered_at,q.dealer_name,q.dealer_part_number,q.expected_arrival
         FROM unmatched_part_requests q
         WHERE q.repair_id=?
         ORDER BY q.created_at ASC,q.id ASC
       `).bind(id).all<{
         id:number;requested_text:string;requested_quantity:number;warehouse_code:string;
-        status:string;created_at:string;updated_at:string;
+        status:string;created_at:string;updated_at:string;ordered_at:string;dealer_name:string;dealer_part_number:string;expected_arrival:string;
       }>(),
     ]);
 
@@ -174,6 +175,7 @@ export async function GET(request: Request) {
         endedAt:row.ended_at,
       })),
       unmatchedRequests:unmatchedRequests.results.map(row=>({
+        orderedAt:row.ordered_at,dealerName:row.dealer_name,dealerPartNumber:row.dealer_part_number,expectedArrival:row.expected_arrival,
         id:Number(row.id),
         requestedText:row.requested_text,
         requestedQuantity:Number(row.requested_quantity),
@@ -284,3 +286,4 @@ export async function POST(request: Request) {
     return Response.json({ error:error instanceof Error ? error.message : 'Repair note could not be edited.' }, { status:400, headers:{ 'cache-control':'no-store' } });
   }
 }
+

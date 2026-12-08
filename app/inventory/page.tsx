@@ -193,6 +193,7 @@ export default function InventoryPage() {
     const sourceRequestedQuantity = Number(params.get("requestedQuantity") ?? 0);
     setPart({
       ...blankPart,
+      partNumber: params.get("partNumber") ?? "",
       description: params.get("description") ?? "",
       initialWarehouseCode: (params.get("warehouse") ?? "").trim().toUpperCase(),
       sourceRequestId: Number.isInteger(sourceRequestId) && sourceRequestId > 0 ? sourceRequestId : null,
@@ -920,3 +921,4 @@ export default function InventoryPage() {
     </main>
   );
 }
+

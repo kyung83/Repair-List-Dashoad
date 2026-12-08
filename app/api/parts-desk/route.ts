@@ -1,4 +1,5 @@
 import { env } from 'cloudflare:workers';
+import {savePhoneOrder,listPartReturns,updatePartReturn,listPartOrderHistory} from '@/lib/part-order-tracking';
 import { getSessionUser } from '@/lib/auth';
 import {
   getPartsDeskData,
@@ -18,7 +19,7 @@ async function requirePartsDeskUser(request: Request) {
 export async function GET(request: Request) {
   try {
     await requirePartsDeskUser(request);
-    const [data, unmatchedPartRequests, oneTimeParts, oneTimeHistory, warehouses, vendors] = await Promise.all([
+    const [data, unmatchedPartRequests, oneTimeParts, oneTimeHistory, warehouses, vendors,partReturns,orderHistory] = await Promise.all([
       getPartsDeskData(env.DB),
       getUnmatchedPartRequests(env.DB),
       listOneTimeParts(env.DB),
@@ -27,12 +28,14 @@ export async function GET(request: Request) {
         .all<{id:number;code:string;name:string}>(),
       env.DB.prepare('SELECT id,name FROM vendors WHERE COALESCE(active,1)=1 ORDER BY name COLLATE NOCASE')
         .all<{id:number;name:string}>(),
+      listPartReturns(env.DB),listPartOrderHistory(env.DB),
     ]);
     return Response.json({
       ...data,
       unmatchedPartRequests,
       oneTimeParts,
       oneTimeHistory,
+      partReturns,orderHistory,
       warehouses:warehouses.results.map(row=>({id:Number(row.id),code:row.code,name:row.name})),
       vendors:vendors.results.map(row=>({id:Number(row.id),name:row.name})),
       summary:{...data.summary,unmatchedParts:unmatchedPartRequests.length,oneTimeParts:oneTimeParts.length},
@@ -47,8 +50,10 @@ export async function POST(request: Request) {
     const user = await requirePartsDeskUser(request);
     const body = await request.json() as Record<string, unknown>;
     const action = String(body.action ?? '');
+    if(action==='phoneOrder')return Response.json(await savePhoneOrder(env.DB,body,user.id));
+    if(action==='updateReturn')return Response.json(await updatePartReturn(env.DB,body));
     if (action === 'handleUnmatched') {
-      return Response.json(await handleUnmatchedPartRequest(env.DB, Number(body.requestId ?? 0)));
+      return Response.json(await handleUnmatchedPartRequest(env.DB, Number(body.requestId ?? 0),String(body.reason??'')));
     }
     if (action === 'matchUnmatchedToCatalog') {
       return Response.json(await matchUnmatchedPartRequestToCatalog(env.DB,{
@@ -59,6 +64,12 @@ export async function POST(request: Request) {
       }));
     }
     if (action === 'createOneTimePart') {
+      const sourceRequestId=Number(body.sourceRequestId??0);
+      if(sourceRequestId>0){
+        const source=await env.DB.prepare(`SELECT q.id FROM unmatched_part_requests q JOIN repairs r ON r.id=q.repair_id
+          WHERE q.id=? AND q.status='open' AND lower(COALESCE(r.status,'')) NOT LIKE '%complete%'`).bind(sourceRequestId).first();
+        if(!source)throw new Error('Reopen the repair before receiving a part for this request.');
+      }
       const created = await createOneTimePart(env.DB,{
         partNumber:body.partNumber,
         description:body.description,
@@ -70,9 +81,8 @@ export async function POST(request: Request) {
         notes:body.notes,
         userId:user.id,
       });
-      const sourceRequestId=Number(body.sourceRequestId??0);
-      if(sourceRequestId>0) await handleUnmatchedPartRequest(env.DB,sourceRequestId);
-      return Response.json({...created,sourceRequestHandled:sourceRequestId>0});
+      if(sourceRequestId>0) await matchUnmatchedPartRequestToCatalog(env.DB,{requestId:sourceRequestId,partId:created.partId,warehouseCode:created.warehouseCode,userId:user.id});
+      return Response.json({...created,sourceRequestLinked:sourceRequestId>0});
     }
     if (action === 'receiveExistingOneTimePart') {
       return Response.json(await receiveExistingOneTimePart(env.DB,{
@@ -104,3 +114,4 @@ export async function POST(request: Request) {
     return Response.json({ error: error instanceof Error ? error.message : 'Parts Desk action failed.' }, { status: 400 });
   }
 }
+

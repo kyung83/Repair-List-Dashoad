@@ -9,7 +9,7 @@ type ReviewNote={id:number;detail:string;technician:string;createdAt:string;canE
 type ReviewPart={partId:number;partNumber:string;description:string;quantity:number;lastAppliedAt:string};
 type ReviewLabor={id:number;technician:string;laborDate:string;hours:number;rate:number;notes:string;startedAt:string|null;endedAt:string|null};
 type ReviewRequest={id:number;partId:number;partNumber:string;description:string;requestedQuantity:number;reservedQuantity:number;usedQuantity:number;remainingQuantity:number;shortageQuantity:number;status:string;createdAt:string;updatedAt:string};
-type UnmatchedReviewRequest={id:number;requestedText:string;requestedQuantity:number;warehouseCode:string;status:string;createdAt:string;updatedAt:string};
+type UnmatchedReviewRequest={id:number;requestedText:string;requestedQuantity:number;warehouseCode:string;status:string;createdAt:string;updatedAt:string;orderedAt:string;dealerName:string;dealerPartNumber:string;expectedArrival:string};
 type ReviewData={ok?:boolean;error?:string;canCorrect:boolean;repair:{id:string;unit:string;title:string;status:string};notes:ReviewNote[];parts:ReviewPart[];labor:ReviewLabor[];requests:ReviewRequest[];unmatchedRequests?:UnmatchedReviewRequest[];updatedAt:string};
 type RemoveResult={ok?:boolean;error?:string;partNumber?:string;quantity?:number};
 type EditResult={ok?:boolean;error?:string;note?:{id:number;detail:string}};
@@ -113,17 +113,17 @@ export default function TechnicianRepairReview({repairId,canWork,checklist}:Prop
     finally{setSavingNoteId(null)}
   }
 
-  async function removePart(part:ReviewPart){
+  async function removePart(part:ReviewPart,wrongPart=false,requestId?:number){
     if(!data?.canCorrect||removingPartId!==null)return;
-    const confirmed=window.confirm(`Remove ${part.partNumber} × ${qty(part.quantity)} from this repair?\n\nThis will return the part to inventory. The shop screen will refresh afterward so every parts list matches.`);
+    const confirmed=window.confirm(wrongPart?`Report ${part.partNumber} as the wrong part? It will go to the return queue, be held for the dealer, and a replacement will be requested. Any applied quantity will be removed from this job's parts charge.`:`Remove ${part.partNumber} × ${qty(part.quantity)} from this repair?\n\nThis will return the part to inventory. The shop screen will refresh afterward so every parts list matches.`);
     if(!confirmed)return;
     setRemovingPartId(part.partId);setMessage("");
     try{
-      const response=await fetch("/api/shop/remove-applied-part",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({repairId,partId:part.partId})});
+      const response=await fetch("/api/shop/remove-applied-part",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({repairId,partId:part.partId,...(wrongPart?{action:"wrongPart",requestId,operationKey:crypto.randomUUID()}: {})})});
       const result=await response.json() as RemoveResult;
       if(!response.ok||!result.ok)throw new Error(result.error||"Applied part could not be removed.");
       setData(current=>current?{...current,parts:current.parts.filter(item=>item.partId!==part.partId)}:current);
-      setMessage(`${qty(result.quantity??part.quantity)} × ${result.partNumber??part.partNumber} removed and returned to inventory. Refreshing the shop screen…`);
+      setMessage(wrongPart?"Wrong part reported. Parts Desk will handle the return. Waiting for replacement. Refreshing…":`${qty(result.quantity??part.quantity)} × ${result.partNumber??part.partNumber} removed and returned to inventory. Refreshing the shop screen…`);
       window.setTimeout(()=>window.location.reload(),500);
     }catch(error){setMessage(error instanceof Error?error.message:"Applied part could not be removed.")}
     finally{setRemovingPartId(null)}
@@ -149,9 +149,9 @@ export default function TechnicianRepairReview({repairId,canWork,checklist}:Prop
         <div style={sectionCard}>
           <strong style={sectionTitle}>PARTS ACTUALLY USED</strong>
           <div style={hint}>This is the live database list. Tap ✕ only if a part was entered by mistake.</div>
-          {data?.parts.length?<div style={list}>{data.parts.map(part=><div key={part.partId} style={partRow}><div><strong>{part.partNumber}</strong><div style={description}>{part.description}</div>{part.lastAppliedAt&&<div style={meta}>Applied {dateTime(part.lastAppliedAt)}</div>}</div><div style={partActions}><strong style={partQty}>× {qty(part.quantity)}</strong><button type="button" aria-label={`Remove ${part.partNumber}`} title={data.canCorrect?"Remove mistaken part":"Part corrections are not available on this repair"} onClick={()=>void removePart(part)} style={removeButton} disabled={!data.canCorrect||removingPartId!==null}>{removingPartId===part.partId?"…":"✕"}</button></div></div>)}</div>:<div style={empty}>No parts applied to this repair.</div>}
-          {openRequests.length>0&&<div style={requestBox}><strong style={{fontSize:12}}>STILL NEEDED / RESERVED</strong>{openRequests.map(request=><div key={request.id} style={requestRow}><span><strong>{request.partNumber}</strong> · {request.description}</span><span>{qty(request.reservedQuantity)} reserved · {qty(request.shortageQuantity)} awaiting</span></div>)}</div>}
-          {unmatchedRequests.length>0&&<div style={requestBox}><strong style={{fontSize:12}}>PARTS REQUESTED FROM PARTS DESK</strong>{unmatchedRequests.map(request=><div key={request.id} style={requestRow}><span><strong>{request.requestedText}</strong> · Qty {qty(request.requestedQuantity)} · {request.warehouseCode||"Warehouse not set"}</span><span style={{fontWeight:900,color:request.status==="open"?"#9c4d16":"#53616d"}}>{request.status==="open"?"OPEN — AWAITING PARTS DESK":request.status.toUpperCase()}</span></div>)}</div>}
+          {data?.parts.length?<div style={list}>{data.parts.map(part=><div key={part.partId} style={partRow}><div><strong>{part.partNumber}</strong><div style={description}>{part.description}</div>{part.lastAppliedAt&&<div style={meta}>Applied {dateTime(part.lastAppliedAt)}</div>}</div><div style={partActions}><strong style={partQty}>× {qty(part.quantity)}</strong><button type="button" onClick={()=>void removePart(part,true)} style={removeButton} disabled={!data.canCorrect||removingPartId!==null}>Wrong part</button><button type="button" aria-label={`Remove ${part.partNumber}`} title={data.canCorrect?"Remove mistaken part":"Part corrections are not available on this repair"} onClick={()=>void removePart(part)} style={removeButton} disabled={!data.canCorrect||removingPartId!==null}>{removingPartId===part.partId?"…":"✕"}</button></div></div>)}</div>:<div style={empty}>No parts applied to this repair.</div>}
+          {openRequests.length>0&&<div style={requestBox}><strong style={{fontSize:12}}>STILL NEEDED / RESERVED</strong>{openRequests.map(request=><div key={request.id} style={requestRow}><span><strong>{request.partNumber}</strong> · {request.description}</span><span>{qty(request.reservedQuantity)} ready · {qty(request.shortageQuantity)} awaiting{request.reservedQuantity>0&&<button type="button" style={removeButton} disabled={!data?.canCorrect||removingPartId!==null} onClick={()=>void removePart({partId:request.partId,partNumber:request.partNumber,description:request.description,quantity:request.reservedQuantity,lastAppliedAt:""},true,request.id)}>Wrong part</button>}</span></div>)}</div>}
+          {unmatchedRequests.length>0&&<div style={requestBox}><strong style={{fontSize:12}}>PARTS REQUESTED FROM PARTS DESK</strong>{unmatchedRequests.map(request=><div key={request.id} style={requestRow}><span><strong>{request.requestedText}</strong> · Qty {qty(request.requestedQuantity)} · {request.warehouseCode||"Warehouse not set"}</span><span style={{fontWeight:900,color:request.status==="open"?"#9c4d16":"#53616d"}}>{request.status==="open"?(request.orderedAt?`ORDERED BY PHONE · ${request.dealerName} · ${request.dealerPartNumber||"Part # pending"}${request.expectedArrival?` · Expected ${request.expectedArrival}`:""}`:"OPEN — AWAITING PARTS DESK"):request.status.toUpperCase()}</span></div>)}</div>}
         </div>
 
         <div style={sectionCard}>
@@ -217,3 +217,4 @@ const details={marginTop:9} as const;
 const summaryButton={cursor:"pointer",fontSize:11,fontWeight:950,color:"#2f6f60"} as const;
 const checklistList={marginTop:9,display:"grid",gap:6,maxHeight:360,overflowY:"auto" as const} as const;
 const checkRow={display:"grid",gridTemplateColumns:"auto minmax(0,1fr)",gap:8,alignItems:"start",borderTop:"1px solid #edf0f2",paddingTop:7,fontSize:11,color:"#33414d"} as const;
+

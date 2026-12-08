@@ -13,7 +13,7 @@ test('one-time parts have a distinct lifecycle and preserve repair source',async
   assert.match(migration,/CREATE TABLE IF NOT EXISTS one_time_part_receipts/);
 });
 
-test('Parts Desk creates and converts one-time parts and closes matched technician requests',async()=>{
+test('Parts Desk creates and converts one-time parts and links matched requests to job demand',async()=>{
   const [page,route,service]=await Promise.all([
     read('app/parts-desk/page.tsx'),
     read('app/api/parts-desk/route.ts'),
@@ -27,7 +27,7 @@ test('Parts Desk creates and converts one-time parts and closes matched technici
   assert.doesNotMatch(page,/href="\/inventory\?new=1"/);
   assert.doesNotMatch(page,/setOneTime\(\{\.\.\.blankOneTime,warehouseCode:yard==='ALL'\?'':yard\}\)/);
   assert.match(route,/action === 'createOneTimePart'/);
-  assert.match(route,/handleUnmatchedPartRequest\(env\.DB,sourceRequestId\)/);
+  assert.match(route,/matchUnmatchedPartRequestToCatalog\(env\.DB,\{requestId:sourceRequestId,partId:created\.partId/);
   assert.match(route,/action === 'convertOneTimePart'/);
   assert.match(route,/action === 'receiveExistingOneTimePart'/);
   assert.match(route,/action === 'matchUnmatchedToCatalog'/);
@@ -126,3 +126,4 @@ test('previous one-time parts keep one permanent part identity through repeat bu
   assert.match(page,/Same part number and repair history retained/);
   assert.match(inventoryDb,/Search Previous One-Time Parts on Parts Desk and use Convert to Inventory/);
 });
+

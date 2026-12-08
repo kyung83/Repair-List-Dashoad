@@ -19,6 +19,7 @@ type LowStock = Stock & { partId:number; partNumber:string; description:string; 
 type UnmatchedPart = {
   id:number;repairId:string;requestedText:string;requestedQuantity:number;warehouseCode:string;
   unit:string;assignedTo:string;priority:string;outOfService:boolean;createdAt:string;updatedAt:string;repairStatus?:string;
+  dealerName:string;dealerPartNumber:string;orderReference:string;expectedArrival:string;orderedAt:string;orderedBy:string;
 };
 type OneTimePart = {
   id:number;partNumber:string;description:string;unitCost:number|null;preferredVendorId:number|null;vendorName:string;
@@ -32,6 +33,8 @@ type OneTimeHistoryPart = {
 type Warehouse={id:number;code:string;name:string};
 type Vendor={id:number;name:string};
 type DeskData = {
+  partReturns?:{id:number;partNumber:string;description:string;unit:string;warehouseCode:string;quantity:number;reason:string;status:string;reportedBy:string;reportedAt:string;returnReference:string}[];
+  orderHistory?:{id:number;partNumber:string;description:string;warehouseCode:string;quantity:number;orderedAt:string;orderedBy:string}[];
   jobShortages:Group[]; requests:Job[]; lowStock:LowStock[]; unmatchedPartRequests?:UnmatchedPart[]; oneTimeParts?:OneTimePart[];oneTimeHistory?:OneTimeHistoryPart[];
   warehouses?:Warehouse[];vendors?:Vendor[];
   summary:{shortageLines:number;waitingJobs:number;readyJobs:number;lowStockLines:number;unmatchedParts?:number;oneTimeParts?:number}; updatedAt:string;
@@ -48,6 +51,28 @@ export default function PartsDeskPage(){
   const[orderQty,setOrderQty]=useState<Record<string,string>>({}),[receiveQty,setReceiveQty]=useState<Record<string,string>>({});
   const[showOneTime,setShowOneTime]=useState(false),[oneTime,setOneTime]=useState<OneTimeForm>(blankOneTime);
   const[historySearch,setHistorySearch]=useState("");
+  const[phoneRequest,setPhoneRequest]=useState<UnmatchedPart|null>(null);
+  const[phone,setPhone]=useState({dealerName:'',partNumber:'',reference:'',expectedArrival:''});
+
+  function openPhone(item:UnmatchedPart){setPhoneRequest(item);setPhone({dealerName:item.dealerName||'',partNumber:item.dealerPartNumber||'',reference:item.orderReference||'',expectedArrival:item.expectedArrival||''})}
+  async function savePhone(event:FormEvent){
+    event.preventDefault();if(!phoneRequest)return;setBusy('phone');setMessage('');
+    try{
+      const response=await fetch('/api/parts-desk',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'phoneOrder',requestId:phoneRequest.id,...phone})});
+      const result=await response.json() as {ok?:boolean;error?:string};
+      if(!response.ok||!result.ok)throw new Error(result.error||'Phone order could not be saved.');
+      setPhoneRequest(null);setMessage(phone.partNumber?'Phone order saved.':'Ordered by phone — awaiting dealer part number.');await load();
+    }catch(error){setMessage(error instanceof Error?error.message:'Phone order could not be saved.')}finally{setBusy('')}
+  }
+  async function updateReturn(id:number,status:'returned'|'credited'){
+    const reference=window.prompt(status==='credited'?'Credit memo or refund reference:':'Dealer return authorization / return reference:');
+    if(!reference?.trim())return;setBusy(`return:${id}`);setMessage('');
+    try{
+      const response=await fetch('/api/parts-desk',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'updateReturn',returnId:id,status,reference})});
+      const result=await response.json() as {ok?:boolean;error?:string};
+      if(!response.ok||!result.ok)throw new Error(result.error||'Return could not be updated.');await load();setMessage(status==='credited'?'Credit recorded.':'Return recorded — awaiting credit.');
+    }catch(error){setMessage(error instanceof Error?error.message:'Return could not be updated.')}finally{setBusy('')}
+  }
 
   async function load(){
     const r=await fetch('/api/parts-desk',{cache:'no-store'}),p=await r.json() as DeskData&{error?:string};
@@ -70,12 +95,13 @@ export default function PartsDeskPage(){
   }
 
   async function markUnmatchedHandled(requestId:number){
+    const reason=window.prompt('Why is this request being canceled?');if(!reason?.trim())return;
     const key=`unmatched:${requestId}`;setBusy(key);setMessage('');
     try{
-      const r=await fetch('/api/parts-desk',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'handleUnmatched',requestId})});
+      const r=await fetch('/api/parts-desk',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'handleUnmatched',requestId,reason})});
       const p=await r.json() as{ok?:boolean;error?:string};
       if(!r.ok||!p.ok)throw new Error(p.error||'Unmatched request could not be updated.');
-      setMessage('Unmatched part request marked handled.');await load();
+      setMessage('Request canceled with reason recorded.');await load();
     }catch(e){setMessage(e instanceof Error?e.message:'Unmatched request could not be updated.')}finally{setBusy('')}
   }
 
@@ -132,6 +158,7 @@ export default function PartsDeskPage(){
   function newInventoryHref(item:UnmatchedPart){
     const params=new URLSearchParams({new:'1',requestId:String(item.id),description:item.requestedText,requestedQuantity:String(item.requestedQuantity)});
     if(item.warehouseCode)params.set('warehouse',item.warehouseCode);
+    if(item.dealerPartNumber)params.set('partNumber',item.dealerPartNumber);
     return `/inventory?${params.toString()}`;
   }
 
@@ -193,15 +220,16 @@ export default function PartsDeskPage(){
       </article>)}</div>}
     </section>
 
-    <section style={panel}><div style={panelHead}><div><p style={eyebrow}>NEEDS IDENTIFICATION</p><h2 style={title}>Technician requested parts not in the catalog</h2><p style={muted}>Use One-Time Part when this is a one-off purchase. Use New Inventory Item when it should become stocked.</p></div><span style={muted}>{unmatched.length} open request{unmatched.length===1?'':'s'}</span></div>
+    <section style={panel}><div style={panelHead}><div><p style={eyebrow}>NEEDS IDENTIFICATION</p><h2 style={title}>Requested / ordered for jobs</h2><p style={muted}>Called the dealer? Mark Ordered by phone now and add the part number later. Use One-Time Part only when it has arrived. Use New Inventory Item for a stocked part.</p></div><span style={muted}>{unmatched.length} open request{unmatched.length===1?'':'s'}</span></div>
       {!unmatched.length?<div style={empty}>No unmatched technician part requests in this warehouse.</div>:<div style={{display:'grid',gap:9}}>{unmatched.map(item=><article key={item.id} style={unmatchedCard}>
-        <div style={{minWidth:0}}><strong style={{fontSize:18,color:'#173f37'}}>{item.requestedText}</strong><div style={muted}>Unit {item.unit||'—'} · {item.assignedTo||'Unassigned'} · {item.warehouseCode||'Unknown yard'}</div>{item.repairStatus?.toLowerCase().includes('complete')&&<div style={{fontSize:12,fontWeight:800,color:'#a64712',marginTop:5}}>Work order completed — request still OPEN. Review before marking handled; reopen the repair if parts must be attached to that work order.</div>}</div>
+        <div style={{minWidth:0}}><strong style={{fontSize:18,color:'#173f37'}}>{item.requestedText}</strong><div style={muted}>Unit {item.unit||'—'} · {item.assignedTo||'Unassigned'} · {item.warehouseCode||'Unknown yard'}</div>{item.orderedAt&&<div style={{marginTop:7,fontSize:13,color:'#173f37'}}><strong>{item.dealerPartNumber?'ORDERED BY PHONE':'ORDERED — AWAITING DEALER PART NUMBER'}</strong><div>{item.dealerName} · {item.orderedBy} · {new Date(item.orderedAt.replace(' ','T')+'Z').toLocaleString()}{item.dealerPartNumber?` · Part # ${item.dealerPartNumber}`:''}{item.expectedArrival?` · Expected ${item.expectedArrival}`:''}{item.orderReference?` · Ref ${item.orderReference}`:''}</div></div>}{item.repairStatus?.toLowerCase().includes('complete')&&<div style={{fontSize:12,fontWeight:800,color:'#a64712',marginTop:5}}>Work order completed — request still OPEN. Review before marking handled; reopen the repair if parts must be attached to that work order.</div>}</div>
         <div style={{textAlign:'center'}}><span style={smallLabel}>QTY</span><strong style={{display:'block',fontSize:22}}>{n(item.requestedQuantity)}</strong></div>
         <div style={{fontSize:12,fontWeight:900,color:item.outOfService?'#a64712':'#52616d'}}>{item.outOfService?'OOS · ':''}{item.priority==='1'?'CRITICAL':item.priority==='3'?'LOW':'NORMAL'}</div>
         <div style={{display:'flex',gap:6,flexWrap:'wrap',justifyContent:'flex-end'}}>
-          <button disabled={Boolean(busy)} onClick={()=>{setOneTime({...blankOneTime,description:item.requestedText,warehouseCode:item.warehouseCode||'',quantity:String(item.requestedQuantity),sourceRequestId:item.id});setShowOneTime(true)}} style={primarySmall}>+ One-Time Part</button>
+          <button disabled={Boolean(busy)} onClick={()=>openPhone(item)} style={primarySmall}>{item.orderedAt?'Add part # / Edit order':'Ordered by phone'}</button>
+          <button disabled={Boolean(busy)} onClick={()=>{setOneTime({...blankOneTime,partNumber:item.dealerPartNumber||'',reference:item.orderReference||'',description:item.requestedText,warehouseCode:item.warehouseCode||'',quantity:String(item.requestedQuantity),sourceRequestId:item.id});setShowOneTime(true)}} style={primarySmall}>+ One-Time Part</button>
           <a href={newInventoryHref(item)} style={secondaryAction}>+ New Inventory Item</a>
-          <button disabled={Boolean(busy)} onClick={()=>void markUnmatchedHandled(item.id)} style={darkButton}>{busy===`unmatched:${item.id}`?'Saving…':'Mark handled'}</button>
+          <button disabled={Boolean(busy)} onClick={()=>void markUnmatchedHandled(item.id)} style={darkButton}>{busy===`unmatched:${item.id}`?'Saving…':'Cancel request'}</button>
         </div>
       </article>)}</div>}
     </section>
@@ -222,8 +250,22 @@ export default function PartsDeskPage(){
 
     <section style={panel}><div style={panelHead}><div><p style={eyebrow}>STOCK MINIMUMS</p><h2 style={title}>Low-stock replenishment</h2></div><span style={muted}>One-time parts are excluded</span></div>{!lows.length?<div style={empty}>No stocked inventory is at or below its minimum in this warehouse.</div>:<div style={{display:'grid',gap:8}}>{lows.slice(0,80).map(item=>{const key=`${item.partId}:${item.warehouseCode}`;return <div key={key} style={lowRow}><div><b>{item.partNumber}</b><span>{item.description} · {item.warehouseName}</span></div><div><span>Available</span><b>{n(item.available)}</b></div><div><span>Minimum</span><b>{n(item.minimumQuantity)}</b></div><div><span>On order</span><b>{n(item.onOrder)}</b></div><button disabled={item.reorderSuggested<=0||Boolean(busy)} onClick={()=>void action(item,'order',item.reorderSuggested)} style={darkButton}>{item.reorderSuggested>0?`Order ${n(item.reorderSuggested)}`:'Covered'}</button></div>})}</div>}</section>
 
+
+    <section style={panel}><p style={eyebrow}>WRONG PARTS / RETURNS</p><h2 style={title}>Return pending / waiting for credit</h2><p style={muted}>Keep these parts aside for the dealer. Replacement requests remain open on their jobs.</p>
+      {(data?.partReturns??[]).filter(item=>yard==='ALL'||item.warehouseCode===yard).map(item=><article key={item.id} style={queueCard}><strong>{item.partNumber} — {item.description}</strong><div style={muted}>Unit {item.unit} · Qty {n(item.quantity)} · {item.warehouseCode} · Reported by {item.reportedBy}</div><p>{item.reason} · {item.status==='pending'?'RETURN PENDING':'RETURNED — AWAITING CREDIT'}{item.returnReference?` · ${item.returnReference}`:''}</p><button disabled={Boolean(busy)} onClick={()=>void updateReturn(item.id,item.status==='pending'?'returned':'credited')} style={darkButton}>{item.status==='pending'?'Mark returned':'Record credit'}</button></article>)}
+      {!(data?.partReturns??[]).some(item=>yard==='ALL'||item.warehouseCode===yard)&&<div style={empty}>No returns waiting.</div>}
+    </section>
+    <section style={panel}><p style={eyebrow}>STOCK ORDER HISTORY</p><h2 style={title}>Who ordered it?</h2>{(data?.orderHistory??[]).filter(item=>yard==='ALL'||item.warehouseCode===yard).map(item=><div key={item.id} style={queueCard}><strong>{item.partNumber}</strong> — {item.description}<div style={muted}>Qty {n(item.quantity)} · {item.warehouseCode} · Ordered by {item.orderedBy||'Unknown'} · {new Date(item.orderedAt.replace(' ','T')+'Z').toLocaleString()}</div></div>)}</section>
+    {phoneRequest&&<div style={modalBackdrop}><form onSubmit={savePhone} role="dialog" aria-modal="true" aria-label="Phone order" style={modal}>
+      <div style={{gridColumn:'1 / -1'}}><h2 style={title}>Ordered by phone</h2><p>Unit {phoneRequest.unit} · {phoneRequest.requestedText} · Qty {n(phoneRequest.requestedQuantity)}</p><p style={muted}>Only the dealer is required. Your name and the order time are saved automatically.</p></div>
+      <label style={field}>Dealer<input autoFocus required maxLength={180} value={phone.dealerName} onChange={e=>setPhone(v=>({...v,dealerName:e.target.value}))} style={input}/></label>
+      <label style={field}>Part number — add later<input maxLength={120} placeholder="Dealer is looking it up" value={phone.partNumber} onChange={e=>setPhone(v=>({...v,partNumber:e.target.value}))} style={input}/></label>
+      <label style={field}>Expected arrival — optional<input type="date" value={phone.expectedArrival} onChange={e=>setPhone(v=>({...v,expectedArrival:e.target.value}))} style={input}/></label>
+      <label style={field}>Order / quote reference — optional<input maxLength={120} value={phone.reference} onChange={e=>setPhone(v=>({...v,reference:e.target.value}))} style={input}/></label>
+      <div style={{gridColumn:'1 / -1',display:'flex',gap:8,justifyContent:'flex-end'}}><button type="button" disabled={Boolean(busy)} onClick={()=>setPhoneRequest(null)} style={secondaryAction}>Cancel</button><button disabled={Boolean(busy)} style={primaryButton}>{busy==='phone'?'Saving…':phoneRequest.orderedAt?'Save order details':'Mark ordered by phone'}</button></div>
+    </form></div>}
     {showOneTime&&<div style={modalBackdrop}><form onSubmit={createOneTime} style={modal}>
-      <div style={{gridColumn:'1 / -1'}}><p style={eyebrow}>NON-STOCK PURCHASE</p><h2 style={{margin:'5px 0'}}>{oneTime.existingPartId?"Buy Previous One-Time Part Again":"Create One-Time Part"}</h2><p style={muted}>{oneTime.existingPartId?"This reuses the same part number and all prior repair history.":"This part will be available to techs in normal Part Lookup, but it will not count as stocked inventory or create reorder activity."}{oneTime.sourceRequestId?" The technician request will be closed automatically when this is saved.":""}</p></div>
+      <div style={{gridColumn:'1 / -1'}}><p style={eyebrow}>NON-STOCK PURCHASE</p><h2 style={{margin:'5px 0'}}>{oneTime.existingPartId?"Buy Previous One-Time Part Again":"Create One-Time Part"}</h2><p style={muted}>{oneTime.existingPartId?"This reuses the same part number and all prior repair history.":"This part will be available to techs in normal Part Lookup, but it will not count as stocked inventory or create reorder activity."}{oneTime.sourceRequestId?" The request stays linked to the job and moves to the ready queue until used.":""}</p></div>
       <label style={field}>Part number <small>{oneTime.existingPartId?"Existing part number — retained.":"Optional — one will be generated if blank."}</small><input disabled={Boolean(oneTime.existingPartId)} value={oneTime.partNumber} onChange={e=>setOneTime(v=>({...v,partNumber:e.target.value}))} style={input}/></label>
       <label style={field}>Description<input required disabled={Boolean(oneTime.existingPartId)} value={oneTime.description} onChange={e=>setOneTime(v=>({...v,description:e.target.value}))} style={input}/></label>
       <label style={field}>Warehouse<select required value={oneTime.warehouseCode} onChange={e=>setOneTime(v=>({...v,warehouseCode:e.target.value}))} style={input}><option value="">Choose warehouse…</option>{(data?.warehouses??[]).map(w=><option key={w.code} value={w.code}>{w.name}</option>)}</select></label>
@@ -270,3 +312,4 @@ const secondaryAction={display:'inline-flex',alignItems:'center',justifyContent:
 const modalBackdrop={position:'fixed',inset:0,background:'#07111db8',display:'grid',placeItems:'center',padding:20,zIndex:80,overflowY:'auto'} as const;
 const modal={width:'min(760px,100%)',display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:12,padding:20,borderRadius:14,background:'white',boxShadow:'0 20px 60px #0004'} as const;
 const field={display:'grid',gap:5,fontSize:12,fontWeight:800,color:'#334d43'} as const;
+
