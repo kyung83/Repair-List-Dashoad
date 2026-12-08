@@ -1,5 +1,5 @@
 import React,{useEffect,useState} from 'react';
-import {Alert,Image,ScrollView,Text,View} from 'react-native';
+import {Image,ScrollView,Text,View} from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
 import {Button,Card,Empty,Field,Sheet,Tag,c,s} from './ui';
@@ -11,7 +11,8 @@ export type Call=<T=Result>(path:string,options?:{method?:string;body?:unknown;r
 export type Run=(path:string,body:unknown,message:string)=>Promise<Result|null>;
 export function JobDetail({job,user,shop,board,call,run,busy,writable,revision,addPracticePhoto,onBack}:{job:Job;user:User;shop:Shop|null;board:Board|null;call:Call;run:Run;busy:boolean;writable:boolean;revision:number;addPracticePhoto?:(id:string,uri:string,note:string)=>void;onBack:()=>void}){
   const[review,setReview]=useState<Review|null>(null),[photos,setPhotos]=useState<{id:number;url:string;note:string}[]>([]),[error,setError]=useState('');
-  const[form,setForm]=useState<'note'|'request'|'lookup'|'photo'|'assignTechnician'|null>(null),[text,setText]=useState(''),[quantity,setQuantity]=useState('1'),[localBusy,setLocalBusy]=useState(false),[now,setNow]=useState(Date.now());
+  const[form,setForm]=useState<'note'|'request'|'lookup'|'photo'|'assignTechnician'|'wrong'|'finish'|null>(null),[text,setText]=useState(''),[quantity,setQuantity]=useState('1'),[localBusy,setLocalBusy]=useState(false),[now,setNow]=useState(Date.now());
+  const[pendingWrong,setPendingWrong]=useState<{partId:number;partNumber:string;quantity:number;requestId?:number}|null>(null);
   const disabled=busy||localBusy||!writable;
   const owned=user.technicianId!==null&&(job.technicianId===user.technicianId||job.teamIds?.includes(user.technicianId));
   const active=shop?.activeTimer?.repairId===job.id;
@@ -21,7 +22,7 @@ export function JobDetail({job,user,shop,board,call,run,busy,writable,revision,a
   function open(kind:typeof form){setText('');setQuantity('1');setError('');setForm(kind)}
   async function save(path:string,body:unknown,message:string){const result=await run(path,body,message);if(result)setForm(null);else setError('This change was not confirmed. Check the message above and try again.');return result}
   function reportWrong(part:{partId:number;partNumber:string;quantity:number},requestId?:number){
-    Alert.alert('Wrong part?',`${part.quantity} × ${part.partNumber} will be held for return. A replacement will be requested for Unit ${job.unit}.`,[{text:'Cancel',style:'cancel'},{text:'Report wrong part',style:'destructive',onPress:()=>void save('/parts/wrong',{action:'wrongPart',repairId:job.id,partId:part.partId,requestId,operationKey:`mobile-wrong:${job.id}:${Date.now()}:${Math.random().toString(36).slice(2)}`},'Wrong part reported. Parts Desk has the return and replacement request.')}]);
+    setPendingWrong({...part,requestId});setError('');setForm('wrong');
   }
   async function takePhoto(camera:boolean){
     setLocalBusy(true);setError('');
@@ -48,7 +49,7 @@ export function JobDetail({job,user,shop,board,call,run,busy,writable,revision,a
       <Text style={s.small}>Done working saves your labor. Repaired goes through the same completion checks as the dashboard.</Text>
       <Button label="Done working · Save labor" kind="secondary" disabled={disabled} onPress={()=>void save('/shop',{action:'doneUnit',repairId:job.id},'Labor saved.')}/>
       <Button label="Waiting on part" kind="secondary" disabled={disabled} onPress={()=>void save('/shop',{action:'repairOutcome',repairId:job.id,outcome:'waiting_part'},'Job moved to Waiting on Part.')}/>
-      <Button label="Repaired" disabled={disabled} onPress={()=>Alert.alert('Finish this repair?','Review the parts, photos and notes first. Required inspections must be completed in the dashboard during this trial.',[{text:'Cancel',style:'cancel'},{text:'Finish repair',onPress:()=>void save('/shop',{action:'repairOutcome',repairId:job.id,outcome:'repaired'},'Repair completed.')}])}/>
+      <Button label="Repaired" disabled={disabled} onPress={()=>open('finish')}/>
     </>}</Card>}
     {isManager(user)&&<Card><Text style={s.h3}>Manager controls</Text><Button label="Assign technician" kind="secondary" disabled={disabled} onPress={()=>open('assignTechnician')}/><View style={s.row}>{[1,2,3].map(priority=><Button key={priority} label={priority===1?'Critical':priority===2?'Normal':'Low'} kind={String(priority)===String(job.priority)?'primary':'secondary'} disabled={disabled} onPress={()=>void save('/board',{action:'setPriority',repairId:job.id,priority},'Priority updated.')}/>)}</View></Card>}
     <Card><View style={s.between}><Text style={s.h3}>Repair notes</Text>{canWork&&<Button label="Add note" kind="secondary" disabled={disabled} onPress={()=>open('note')}/>}</View>{review?.notes.length?review.notes.map(note=><View key={note.id} style={{gap:5}}><Text style={[s.body,{color:c.ink}]}>{note.detail}</Text><Text style={s.small}>{note.technician}</Text></View>):<Text style={s.body}>No notes recorded yet.</Text>}</Card>
@@ -59,13 +60,15 @@ export function JobDetail({job,user,shop,board,call,run,busy,writable,revision,a
       {(review?.unmatchedRequests??[]).map(line=><View key={line.id} style={{gap:5}}><Text style={s.body}>{line.requestedText} × {line.requestedQuantity}</Text><Tag text={line.status!=='open'?line.status.toUpperCase():line.orderedAt?`ORDERED · ${line.dealerName??'Dealer'} · ${line.dealerPartNumber||'Part # pending'}`:'REQUESTED FROM PARTS DESK'}/></View>)}
     </Card>
     <Card><View style={s.between}><Text style={s.h3}>Repair photos</Text><Button label="Add photo" kind="secondary" disabled={disabled||isComplete(job.status)} onPress={()=>open('photo')}/></View><Text style={s.small}>Photos stay with this job. Choose a photo or use the camera.</Text><View style={s.row}>{photos.map(photo=><View key={photo.id} style={{gap:5}}><Image accessibilityLabel={photo.note||'Repair photo'} source={liveMode?photoSource(photo.url):{uri:photo.url}} style={{width:140,height:140,borderRadius:12}}/>{Boolean(photo.note)&&<Text style={[s.small,{maxWidth:140}]}>{photo.note}</Text>}</View>)}</View></Card>
-    {form&&<Sheet title={form==='note'?'Add repair note':form==='request'?'Request a part':form==='lookup'?'Find a part':form==='photo'?'Add repair photo':'Assign technician'} onClose={()=>setForm(null)} busy={busy||localBusy}>
+    {form&&<Sheet title={form==='note'?'Add repair note':form==='request'?'Request a part':form==='lookup'?'Find a part':form==='photo'?'Add repair photo':form==='wrong'?'Report wrong part':form==='finish'?'Finish this repair?':'Assign technician'} onClose={()=>setForm(null)} busy={busy||localBusy}>
       <Text style={s.small}>Unit {job.unit} · {job.issue}</Text>{error&&<Text accessibilityRole="alert" style={{color:c.red}}>{error}</Text>}
       {form==='note'&&<><Field label="Repair note" value={text} onChange={setText} multiline/><Button label="Save note" disabled={disabled||!text.trim()} onPress={()=>void save('/notes',{action:'note',repairId:job.id,note:text.trim()},'Repair note saved.')}/></>}
       {form==='request'&&<><Field label="Part description or number" placeholder="Example: water pump — dealer to identify" value={text} onChange={setText}/><Field label="Quantity" keyboard="decimal-pad" value={quantity} onChange={setQuantity}/><Button label="Send to Parts Desk" disabled={disabled||!text.trim()} onPress={()=>{try{void save('/parts/request',{repairId:job.id,requestedText:text.trim(),quantity:positiveQuantity(quantity)},'Part requested. Parts Desk has the details.')}catch(e){setError((e as Error).message)}}}/></>}
       {form==='lookup'&&<><Field label="Part number or description" value={text} onChange={setText}/><Field label="Quantity" keyboard="decimal-pad" value={quantity} onChange={setQuantity}/>{matches.map(part=><Card key={part.id}><Text style={s.h3}>{part.partNumber}</Text><Text style={s.body}>{part.description} · {part.available??part.quantityOnHand} available</Text>{part.inventoryClass==='one_time'&&<Tag text="ONE-TIME"/>}<Button label="Use / request shortage" disabled={disabled} onPress={()=>{try{const warehouse=part.warehouseStocks?.[0]?.warehouseCode;if(!warehouse)throw Error('This part has no assigned supply warehouse. Use the dashboard to select the warehouse.');void save('/shop',{action:'usePart',repairId:job.id,partId:part.id,quantity:positiveQuantity(quantity),warehouseCode:warehouse,operationKey:`mobile-part:${job.id}:${Date.now()}:${Math.random().toString(36).slice(2)}`},'Part action confirmed.')}catch(e){setError((e as Error).message)}}}/></Card>)}{text&&!matches.length&&<Empty title="No catalog match" detail="Use Request a part to send this description to Parts Desk."/>}</>}
       {form==='photo'&&<><Field label="Photo note (optional)" value={text} onChange={setText}/><Button label={localBusy?'Saving photo…':'Take a photo'} disabled={disabled} onPress={()=>void takePhoto(true)}/><Button label="Choose existing photo" kind="secondary" disabled={disabled} onPress={()=>void takePhoto(false)}/></>}
       {form==='assignTechnician'&&<>{(board?.technicians??[]).map(tech=><Button key={tech.id} label={tech.name} disabled={disabled} onPress={()=>void save('/board',{action:'assignTechnician',repairId:job.id,technicianId:tech.id},'Technician assigned.')}/>)}</>}
+      {form==='wrong'&&pendingWrong&&<><Text style={s.h3}>{pendingWrong.quantity} × {pendingWrong.partNumber}</Text><Text style={s.body}>The part will be held for dealer return and a replacement will be requested. Any applied quantity will be removed from this job&apos;s parts charge.</Text><Button label="Report wrong part" kind="danger" disabled={disabled} onPress={()=>void save('/parts/wrong',{action:'wrongPart',repairId:job.id,partId:pendingWrong.partId,requestId:pendingWrong.requestId,operationKey:`mobile-wrong:${job.id}:${Date.now()}:${Math.random().toString(36).slice(2)}`},'Wrong part reported. Parts Desk has the return and replacement request.')}/></>}
+      {form==='finish'&&<><Text style={s.body}>Review the parts, photos and notes first. Required inspections must be completed in the dashboard during this trial.</Text><Button label="Finish repair" disabled={disabled} onPress={()=>void save('/shop',{action:'repairOutcome',repairId:job.id,outcome:'repaired'},'Repair completed.')}/></>}
     </Sheet>}
   </ScrollView>;
 }
