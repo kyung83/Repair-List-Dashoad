@@ -46,7 +46,7 @@ function StaffApp(){
     if(shop?.activeTimer&&api.liveMode){Alert.alert('Labor is still running','Save your labor with Done working before signing out.');return}
     setBusy(true);setError('');
     try{if(!practice)await api.signOut();generation.current++;setUser(null);setPractice(null);setWritesEnabled(false);setShop(null);setBoard(null);setDesk(null);setSelected(null);setTab('work');setMessage('');setPassword('')}
-    catch(e){setError(e instanceof Error?e.message:'Session was removed from this device. Sign in again if needed.');setUser(null)}finally{setBusy(false)}
+    catch(e){generation.current++;setUser(null);setPractice(null);setWritesEnabled(false);setShop(null);setBoard(null);setDesk(null);setSelected(null);setTab('work');setMessage('');setPassword('');setError(e instanceof Error?e.message:'Session was removed from this device. Sign in again if needed.')}finally{setBusy(false)}
   }
   const allJobs=board?.repairs??shop?.repairs??[],jobs=user?visibleJobs(allJobs,user,scope,query):[],job=allJobs.find(j=>j.id===selected),manager=isManager(user);
   const ready=(shop?.partRequests??[]).filter(p=>p.reservedQuantity>0),waiting=(shop?.repairs??[]).filter(j=>isWaiting(j.status));
