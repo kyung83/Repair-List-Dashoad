@@ -22,6 +22,8 @@ npm run web
 
 Use `npx expo run:android` with Android Studio or `npx expo run:ios` on a Mac with Xcode for device development. `npx expo export --platform all` validates platform bundles. The browser preview exercises the practice screens; native camera, secure storage, hardware back, real-device layout and signed installation still require device testing.
 
+The Android config plugin pins NDK r27 `27.3.13750724`, matching the installed hosted-runner toolchain and avoiding the failing legacy r27 archive download. Install this revision through Android Studio when building locally.
+
 ## Connecting a reviewed staff trial
 
 No database migration is required. The companion Worker gateway is disabled unless `MOBILE_APP_ENABLED=true`. It rejects writes unless `MOBILE_APP_WRITES_ENABLED=true`. Keep both unset in production while evaluating the practice build. Deploy and test against a separate staging Worker, staging D1 database and staging file bucket before enabling staff writes. Avoid production scheduled jobs in staging.
