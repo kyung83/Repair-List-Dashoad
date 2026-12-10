@@ -545,7 +545,7 @@ export default function PlanningCenter(){
   {add&&canCreateRepair&&data&&<div className={s.addWrap}><RepairBoardAddRepair equipment={data.equipment} technicians={data.technicians} initialEquipmentId={null} allowTechnicianAssignment={data.canManage} allowSelfAssignment={data.user.role==='mechanic'} allowNewEquipment={data.canManage} allowPullThru={data.user.role==='manager'||data.user.role==='admin'} onClose={()=>setAdd(false)} onSaved={load}/></div>}
 
   <div className={s.filters}>
-   <label>Assigned to <select value={assignee} onChange={event=>setAssignee(event.target.value)}><option value="all">Anyone</option><option value="unassigned">Unassigned</option>{data?.technicians.map(tech=><option key={tech.id} value={tech.id}>{tech.name}</option>)}</select></label>
+   <label>Filter by technician <select aria-label="Filter repair board by assigned technician" value={assignee} onChange={event=>setAssignee(event.target.value)}><option value="all">All technicians</option><option value="unassigned">Unassigned</option>{data?.technicians.map(tech=><option key={tech.id} value={tech.id}>{tech.name}</option>)}</select></label>
    {(attention!=='all'||assignee!=='all'||q.trim())&&<button className={s.quiet} type="button" onClick={()=>{setAttention('all');setAssignee('all');setQ('')}}>Clear filters</button>}
   </div>
 
