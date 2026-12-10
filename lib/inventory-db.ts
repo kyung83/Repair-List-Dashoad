@@ -215,18 +215,28 @@ export async function savePart(db: D1Database, body: Record<string, unknown>) {
     const warehouse = await db.prepare('SELECT id FROM warehouses WHERE code = ? AND active = 1').bind(initialWarehouseCode).first<{id:number}>();
     if (!warehouse) throw new Error('Initial inventory warehouse was not found.');
   }
-  if (!id) {
-    const existing = await db.prepare(`
-      SELECT id,COALESCE(inventory_class,'stock') AS inventory_class
-      FROM parts
-      WHERE part_number=? AND deleted_at IS NULL
-    `).bind(partNumber).first<{id:number;inventory_class:string}>();
-    if (existing) {
-      if (existing.inventory_class === 'one_time') {
-        throw new Error('That part number already exists as a one-time part. Search Previous One-Time Parts on Parts Desk and use Convert to Inventory so its repair history stays together.');
-      }
-      throw new Error('That part number already exists in inventory.');
+  if (id > 0) {
+    const editable = await db.prepare(`
+      SELECT id FROM parts WHERE id=? AND COALESCE(inventory_class,'stock')='stock' AND deleted_at IS NULL
+    `).bind(id).first<{id:number}>();
+    if (!editable) throw new Error('This inventory item is no longer editable. Refresh Inventory and reopen the part before saving.');
+  }
+  // The database reserves part numbers across stock, one-time, archived and soft-deleted records.
+  // Check both creates and edits so changing an existing part number never leaks a raw D1 UNIQUE error.
+  const existing = await db.prepare(`
+    SELECT id,part_number,description,COALESCE(inventory_class,'stock') AS inventory_class,deleted_at
+    FROM parts
+    WHERE UPPER(TRIM(part_number))=UPPER(?) AND id<>?
+    LIMIT 1
+  `).bind(partNumber,id).first<{id:number;part_number:string;description:string;inventory_class:string;deleted_at:string|null}>();
+  if (existing) {
+    if (existing.deleted_at) {
+      throw new Error(`Part number ${existing.part_number} belongs to a deleted inventory record and is reserved to protect its history. Ask an administrator to review it before reusing this number.`);
     }
+    if (existing.inventory_class === 'one_time') {
+      throw new Error(`Part number ${existing.part_number} already exists as a one-time part (${existing.description}). Use Previous One-Time Parts on Parts Desk to convert it to stock while preserving its repair history.`);
+    }
+    throw new Error(`Part number ${existing.part_number} is already assigned to a different inventory item: ${existing.description} (record #${existing.id}). Open that part or use a different number. No part or stock data was changed.`);
   }
 
   const values = [
