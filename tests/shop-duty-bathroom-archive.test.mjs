@@ -17,7 +17,7 @@ function fixture(){
  const sqlite=new DatabaseSync(':memory:');
  sqlite.exec(`
   CREATE TABLE app_users(id INTEGER PRIMARY KEY,display_name TEXT);
-  CREATE TABLE shop_duty_templates(id INTEGER PRIMARY KEY,template_key TEXT,active INTEGER NOT NULL DEFAULT 1);
+  CREATE TABLE shop_duty_templates(id INTEGER PRIMARY KEY,template_key TEXT,active INTEGER NOT NULL DEFAULT 1,updated_at TEXT DEFAULT CURRENT_TIMESTAMP);
   CREATE TABLE shop_duty_assignments(
    id INTEGER PRIMARY KEY,template_id INTEGER,period_key TEXT,due_date TEXT,assigned_user_id INTEGER,
    status TEXT,started_at TEXT,completed_at TEXT,notes TEXT,supplies_needed TEXT,
@@ -25,7 +25,7 @@ function fixture(){
   CREATE TABLE shop_duty_template_items(id INTEGER PRIMARY KEY,section_name TEXT,item_text TEXT,sort_order INTEGER);
   CREATE TABLE shop_duty_item_results(assignment_id INTEGER,item_id INTEGER,result TEXT,comment TEXT);
   INSERT INTO app_users VALUES (1,'Shop Manager'),(2,'Clare Mechanic');
-  INSERT INTO shop_duty_templates VALUES (1,'bathroom-weekly',1),(2,'shift-shop-inspection',1);
+  INSERT INTO shop_duty_templates(id,template_key,active) VALUES (1,'bathroom-weekly',1),(2,'shift-shop-inspection',1);
   INSERT INTO shop_duty_assignments(id,template_id,period_key,due_date,assigned_user_id,status,notes,supplies_needed) VALUES
    (10,1,'week:2020-01-06','2020-01-10',2,'pending','Original note','Paper towels'),
    (11,1,'week:2020-01-13','2020-01-17',2,'in_progress','',''),
