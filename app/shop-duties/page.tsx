@@ -17,8 +17,14 @@ type DutyAlert={
   id:number;templateId:number;templateKey:string;templateName:string;dueDate:string;status:string;
   assignedUserId:number;assignedName:string;
 };
+type BathroomArchiveEntry={
+  id:number;periodKey:string;dueDate:string;assignedUserId:number;assignedName:string;
+  status:string;startedAt:string|null;completedAt:string|null;notes:string;suppliesNeeded:string;updatedAt:string;
+  items:{section:string;text:string;result:string;comment:string}[];
+};
 type Payload={
   templates:DutyTemplate[];
+  bathroomArchive:BathroomArchiveEntry[];
   mechanics:Mechanic[];
   overdueAssignments:DutyAlert[];
   dueTodayAssignments:DutyAlert[];
@@ -101,6 +107,7 @@ export default function ShopDutiesSetupPage(){
   const[message,setMessage]=useState("");
   const[busy,setBusy]=useState(false);
   const[assignmentChoice,setAssignmentChoice]=useState<Record<string,string>>({});
+  const[archiveOpen,setArchiveOpen]=useState(false);
 
   async function load(){
     const response=await fetch("/api/shop-duties/setup",{cache:"no-store"});
@@ -144,6 +151,29 @@ export default function ShopDutiesSetupPage(){
         : template.name+" assigned to "+(result.assignedName||"the selected mechanic")+".");
       await load();
     }catch(error){setMessage(error instanceof Error?error.message:"Shop Duty could not be assigned.");}
+    finally{setBusy(false);}
+  }
+
+  async function archiveOverdueBathroomWeek(item:DutyAlert){
+    if(item.templateKey!=="bathroom-weekly"||item.status!=="pending")return;
+    const reason=window.prompt(
+      `Archive the missed bathroom cleaning for ${dueLabel(item.dueDate)}? This will NOT count as completed and will clear its overdue reminder. Enter the reason:`
+    );
+    if(reason===null)return;
+    if(!reason.trim()){setMessage("Enter a reason for archiving a missed bathroom cleaning week.");return;}
+    if(!window.confirm(`Archive the overdue bathroom cleaning for ${dueLabel(item.dueDate)} as NOT COMPLETED? Its assignment and notes will remain in the archive.`))return;
+    setBusy(true);setMessage("");
+    try{
+      const response=await fetch("/api/shop-duties/setup",{
+        method:"POST",headers:{"content-type":"application/json"},
+        body:JSON.stringify({action:"archiveBathroomWeek",assignmentId:item.id,reason:reason.trim()}),
+      });
+      const result=await response.json() as {ok?:boolean;error?:string};
+      if(!response.ok||!result.ok)throw new Error(result.error||"Bathroom cleaning week could not be archived.");
+      await load();
+      setArchiveOpen(true);
+      setMessage("Missed bathroom cleaning archived without marking it complete. Its history remains available below.");
+    }catch(error){setMessage(error instanceof Error?error.message:"Bathroom cleaning week could not be archived.");}
     finally{setBusy(false);}
   }
 
@@ -232,7 +262,11 @@ export default function ShopDutiesSetupPage(){
 
     {!!data?.overdueAssignments.length&&<section style={alertPanel}>
       <div><strong>{data.overdueAssignments.length} SHOP DUT{data.overdueAssignments.length===1?"Y IS":"IES ARE"} OVERDUE</strong><span>These remain visible here and on Today until completed.</span></div>
-      {data.overdueAssignments.map(item=><div key={item.id} style={alertRow}><b>{item.templateName}</b><span>{item.assignedName} · due {dueLabel(item.dueDate)} · {statusLabel(item.status)}</span></div>)}
+      {data.overdueAssignments.map(item=><div key={item.id} style={{...alertRow,alignItems:"center",flexWrap:"wrap"}}>
+        <b>{item.templateName}</b>
+        <span>{item.assignedName} · due {dueLabel(item.dueDate)} · {statusLabel(item.status)}</span>
+        {item.templateKey==="bathroom-weekly"&&item.status==="pending"&&<button type="button" disabled={busy} onClick={()=>void archiveOverdueBathroomWeek(item)} style={{...secondaryButton,fontSize:11,padding:"7px 10px"}}>ARCHIVE MISSED WEEK</button>}
+      </div>)}
     </section>}
 
     {!data&&!message&&<div style={loading}>Loading Shop Duties…</div>}
@@ -241,6 +275,39 @@ export default function ShopDutiesSetupPage(){
       {dutyCard(shop,"shop")}
       {dutyCard(monthly,"monthly")}
     </div>}
+
+    {data&&<section style={{...card,marginTop:18}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:12}}>
+        <div><span style={orangeTag}>CLARE · WEEKLY BATHROOM</span><h2 style={title}>Bathroom Cleaning Archive</h2>
+          <p style={descriptionStyle}>Completed checks are saved here automatically, including who did them, the dates, checklist answers and notes. Overdue weeks archived as missed stay labeled NOT COMPLETED.</p></div>
+        <button type="button" style={secondaryButton} onClick={()=>setArchiveOpen(value=>!value)}>
+          {archiveOpen?"HIDE ARCHIVE":`VIEW ARCHIVE (${data.bathroomArchive?.length??0})`}
+        </button>
+      </div>
+      {archiveOpen&&<div style={{display:"grid",gap:10,borderTop:"1px solid #e1e7e4",paddingTop:12}}>
+        {!data.bathroomArchive?.length&&<p style={descriptionStyle}>No completed or archived bathroom cleaning weeks yet. The current schedule and any overdue assignments remain above.</p>}
+        {(data.bathroomArchive??[]).map(entry=><details key={entry.id} style={{border:"1px solid #dae2e0",borderRadius:10,padding:12,background:"#f9fbfa"}}>
+          <summary style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap",cursor:"pointer"}}>
+            <strong style={{fontSize:13}}>{dueLabel(entry.dueDate)} · {entry.assignedName}</strong>
+            <span style={{...pill,background:entry.status==="completed"?"#e3f3e9":"#fff1df",color:entry.status==="completed"?"#196142":"#9a5609"}}>
+              {entry.status==="completed"?"COMPLETED":"ARCHIVED · NOT COMPLETED"}
+            </span>
+          </summary>
+          <div style={{display:"grid",gap:9,marginTop:13,fontSize:12}}>
+            <div><b>Week:</b> {entry.periodKey.replace("week:","")} · <b>Completed:</b> {entry.completedAt?new Date(entry.completedAt.replace(" ","T")+"Z").toLocaleString():"Not completed"}</div>
+            {entry.suppliesNeeded&&<div><b>Supplies needed:</b> {entry.suppliesNeeded}</div>}
+            {entry.notes&&<div style={{whiteSpace:"pre-wrap"}}><b>Notes / archive reason:</b> {entry.notes}</div>}
+            {entry.items.length>0&&<div style={{display:"grid",gap:6}}>
+              <b>Saved checklist answers ({entry.items.length})</b>
+              {entry.items.map((item,index)=><div key={index} style={{padding:"7px 9px",borderRadius:7,border:"1px solid #e4e9e7",background:"white"}}>
+                <span style={{fontWeight:800}}>{item.result.toUpperCase()}</span> · {item.text}{item.comment?<div style={{color:"#526576",marginTop:3}}>{item.comment}</div>:null}
+              </div>)}
+            </div>}
+          </div>
+        </details>)}
+        {(data.bathroomArchive??[]).length===100&&<small style={help}>Showing the most recent 100 records.</small>}
+      </div>}
+    </section>}
   </main>;
 }
 
