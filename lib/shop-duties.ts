@@ -229,7 +229,7 @@ export async function getCurrentShopDutiesForUser(db:D1Database, user:ShopDutySe
   const rows = await db.prepare(q(
     'SELECT a.id FROM shop_duty_assignments a JOIN shop_duty_templates t ON t.id=a.template_id',
     "WHERE a.assigned_user_id=? AND a.status IN ('pending','in_progress') AND t.active=1",
-    'ORDER BY due_date,id'
+    'ORDER BY a.due_date,a.id'
   )).bind(user.id).all<{id:number}>();
   const duties = [];
   for (const row of rows.results) {
@@ -467,10 +467,7 @@ export async function setBathroomCleaningProgramArchived(
     'UPDATE shop_duty_templates SET active=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND active=?'
   ).bind(archived?0:1,template.id,active?1:0).run();
   if(Number(updated.meta.changes??0)!==1)throw new Error('Bathroom Cleaning & Check changed during this request. Refresh Shop Duties.');
-  if(!archived){
-    const reactivated=(await getTemplates(db,false)).find(item=>Number(item.id)===template.id);
-    if(reactivated)await ensureAssignment(db,reactivated,Date.now());
-  }
+  // The next Shop Duties read recreates the current rotation if needed.
   return {ok:true,archived,changed:true,templateId:template.id,updatedByUserId:managerUserId};
 }
 
