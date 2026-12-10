@@ -38,7 +38,7 @@ function dueLabel(value:string|undefined){
 }
 function completedLabel(value:string|null){
   if(!value)return "Not completed";
-  const timestamp=/Z$|[+-]\\d{2}:?\\d{2}$/.test(value)?value:value.replace(" ","T")+"Z";
+  const timestamp=/Z$|[+-]\d{2}:?\d{2}$/.test(value)?value:value.replace(" ","T")+"Z";
   const date=new Date(timestamp);
   return Number.isNaN(date.getTime())?value:date.toLocaleString();
 }
