@@ -160,26 +160,27 @@ export default function ShopDutiesSetupPage(){
     finally{setBusy(false);}
   }
 
-  async function archiveOverdueBathroomWeek(item:DutyAlert){
-    if(item.templateKey!=="bathroom-weekly"||item.status!=="pending")return;
-    const reason=window.prompt(
-      `Archive the missed bathroom cleaning for ${dueLabel(item.dueDate)}? This will NOT count as completed and will clear its overdue reminder. Enter the reason:`
-    );
-    if(reason===null)return;
-    if(!reason.trim()){setMessage("Enter a reason for archiving a missed bathroom cleaning week.");return;}
-    if(!window.confirm(`Archive the overdue bathroom cleaning for ${dueLabel(item.dueDate)} as NOT COMPLETED? Its assignment and notes will remain in the archive.`))return;
+  async function setBathroomProgramArchived(archived:boolean){
+    if(archived&&!window.confirm(
+      "Archive the ENTIRE Bathroom Cleaning & Check schedule? This will hide the check from active Shop Duties, stop future weekly assignments and remove reminders. All past records, including unfinished weeks, will be retained. It can be restored later."
+    ))return;
+    if(!archived&&!window.confirm(
+      "Restore the Bathroom Cleaning & Check schedule? Weekly rotation will resume, and previously unfinished assignments may appear as overdue."
+    ))return;
     setBusy(true);setMessage("");
     try{
       const response=await fetch("/api/shop-duties/setup",{
         method:"POST",headers:{"content-type":"application/json"},
-        body:JSON.stringify({action:"archiveBathroomWeek",assignmentId:item.id,reason:reason.trim()}),
+        body:JSON.stringify({action:"setBathroomProgramArchived",archived}),
       });
       const result=await response.json() as {ok?:boolean;error?:string};
-      if(!response.ok||!result.ok)throw new Error(result.error||"Bathroom cleaning week could not be archived.");
+      if(!response.ok||!result.ok)throw new Error(result.error||"Bathroom Cleaning & Check could not be updated.");
       await load();
-      setArchiveOpen(true);
-      setMessage("Missed bathroom cleaning archived without marking it complete. Its history remains available below.");
-    }catch(error){setMessage(error instanceof Error?error.message:"Bathroom cleaning week could not be archived.");}
+      setArchiveOpen(archived);
+      setMessage(archived
+        ?"The entire Bathroom Cleaning & Check has been archived. Future assignments and reminders are off; history is retained."
+        :"Bathroom Cleaning & Check restored. Weekly assignments and reminders are active again.");
+    }catch(error){setMessage(error instanceof Error?error.message:"Bathroom Cleaning & Check could not be updated.");}
     finally{setBusy(false);}
   }
 
@@ -251,6 +252,13 @@ export default function ShopDutiesSetupPage(){
       <small style={help}>You can change the assignee while it is still pending. Once the mechanic starts it, the assignment locks until completion.</small>
 
       <ChecklistEditor template={template} busy={busy} onSave={saveChecklist}/>
+      {kind==="bathroom"&&<div style={{display:"grid",gap:8,borderTop:"1px solid #e7ecef",paddingTop:13}}>
+        <button type="button" disabled={busy} onClick={()=>void setBathroomProgramArchived(true)}
+          style={{...secondaryButton,borderColor:"#a57969",color:"#85462d"}}>
+          ARCHIVE ENTIRE BATHROOM CHECK
+        </button>
+        <small style={help}>Stops the whole weekly bathroom cleaning schedule without deleting any past work. You can restore it below.</small>
+      </div>}
     </section>;
   }
 
@@ -271,32 +279,37 @@ export default function ShopDutiesSetupPage(){
       {data.overdueAssignments.map(item=><div key={item.id} style={{...alertRow,alignItems:"center",flexWrap:"wrap"}}>
         <b>{item.templateName}</b>
         <span>{item.assignedName} · due {dueLabel(item.dueDate)} · {statusLabel(item.status)}</span>
-        {item.templateKey==="bathroom-weekly"&&item.status==="pending"&&<button type="button" disabled={busy} onClick={()=>void archiveOverdueBathroomWeek(item)} style={{...secondaryButton,fontSize:11,padding:"7px 10px"}}>ARCHIVE MISSED WEEK</button>}
+
       </div>)}
     </section>}
 
     {!data&&!message&&<div style={loading}>Loading Shop Duties…</div>}
     {data&&<div style={grid}>
-      {dutyCard(bathroom,"bathroom")}
+      {dutyCard(bathroom?.active?bathroom:null,"bathroom")}
       {dutyCard(shop,"shop")}
       {dutyCard(monthly,"monthly")}
     </div>}
 
     {data&&<section style={{...card,marginTop:18}}>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:12}}>
-        <div><span style={orangeTag}>CLARE · WEEKLY BATHROOM</span><h2 style={title}>Bathroom Cleaning Archive</h2>
-          <p style={descriptionStyle}>Completed checks are saved here automatically, including who did them, the dates, checklist answers and notes. Overdue weeks archived as missed stay labeled NOT COMPLETED.</p></div>
-        <button type="button" style={secondaryButton} onClick={()=>setArchiveOpen(value=>!value)}>
-          {archiveOpen?"HIDE ARCHIVE":`VIEW ARCHIVE (${data.bathroomArchive?.length??0})`}
-        </button>
+        <div><span style={orangeTag}>CLARE · BATHROOM CLEANING</span><h2 style={title}>{bathroom?.active?"Bathroom Cleaning History":"Archived Checks"}</h2>
+          <p style={descriptionStyle}>{bathroom?.active
+            ?"This entire check can be archived from its active schedule card above. Completed checklists remain available here for reference."
+            :"Bathroom Cleaning & Check is retired. Weekly scheduling and reminders are disabled, and all previous weeks remain preserved—even those never completed."}</p></div>
+        <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
+          {!bathroom?.active&&<button type="button" disabled={busy} onClick={()=>void setBathroomProgramArchived(false)} style={primaryButton}>RESTORE ENTIRE CHECK</button>}
+          <button type="button" style={secondaryButton} onClick={()=>setArchiveOpen(value=>!value)}>
+            {archiveOpen?"HIDE HISTORY":`VIEW HISTORY (${data.bathroomArchive?.length??0})`}
+          </button>
+        </div>
       </div>
       {archiveOpen&&<div style={{display:"grid",gap:10,borderTop:"1px solid #e1e7e4",paddingTop:12}}>
-        {!data.bathroomArchive?.length&&<p style={descriptionStyle}>No completed or archived bathroom cleaning weeks yet. The current schedule and any overdue assignments remain above.</p>}
+        {!data.bathroomArchive?.length&&<p style={descriptionStyle}>No bathroom cleaning history recorded yet.</p>}
         {(data.bathroomArchive??[]).map(entry=><details key={entry.id} style={{border:"1px solid #dae2e0",borderRadius:10,padding:12,background:"#f9fbfa"}}>
           <summary style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap",cursor:"pointer"}}>
             <strong style={{fontSize:13}}>{dueLabel(entry.dueDate)} · {entry.assignedName}</strong>
             <span style={{...pill,background:entry.status==="completed"?"#e3f3e9":"#fff1df",color:entry.status==="completed"?"#196142":"#9a5609"}}>
-              {entry.status==="completed"?"COMPLETED":"ARCHIVED · NOT COMPLETED"}
+              {entry.status==="completed"?"COMPLETED":entry.status==="skipped"?"NOT COMPLETED":entry.status==="pending"?"PENDING WHEN ARCHIVED":"IN PROGRESS WHEN ARCHIVED"}
             </span>
           </summary>
           <div style={{display:"grid",gap:9,marginTop:13,fontSize:12}}>
