@@ -27,3 +27,9 @@ test('technicians retain safe claim and My Work actions inside the shared board'
   assert.match(planning,/href="\/shop">Open My Work<\/a>/);
   assert.match(planning,/const mine=myTechId>0&&Number\(row\.technicianId\?\?0\)===myTechId/);
 });
+
+test('technician filter is only visible to managers and administrators',()=>{
+  assert.match(planning,/\{data\?\.canManage&&<label>Filter by technician <select/);
+  assert.match(planning,/<option value="all">All technicians<\/option>/);
+  assert.match(planning,/data\.technicians\.map\(tech=>/);
+});
