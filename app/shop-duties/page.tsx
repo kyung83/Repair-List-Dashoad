@@ -268,7 +268,7 @@ export default function ShopDutiesSetupPage(){
 
   return <main style={page}>
     <header style={header}>
-      <div><p style={eyebrow}>MAINTENANCE SETUP</p><h1 style={h1}>Shop Duties</h1><p style={subtitle}>Assign duties, change who has them, edit the checklists, and see immediately when something was missed.</p></div>
+      <div><p style={eyebrow}>MAINTENANCE SETUP</p><h1 style={h1}>Shop Duties</h1><p style={subtitle}>Manage active shop duties, archive retired checks, and review past work without losing history.</p></div>
       <a href="/setup-center" style={back}>← Setup Home</a>
     </header>
 
