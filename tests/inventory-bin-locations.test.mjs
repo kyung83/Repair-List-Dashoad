@@ -119,6 +119,36 @@ test('editing loaded part details preserves the general location and warehouse b
   } finally { f.sqlite.close(); }
 });
 
+test('part-number conflict on an edit is explained before any inventory record or stock changes', async () => {
+  const f = fixture();
+  try {
+    await assert.rejects(
+      inventory.savePart(f.db, {
+        id: 1, partNumber: 'PART-2', description: 'Wrongly renamed item',
+        quantityOnHand: 99, reorderLevel: 0, unitCost: 15, location: 'Other shelf',
+      }),
+      /Part number PART-2 is already assigned to a different inventory item: Unassigned part/
+    );
+    assert.deepEqual(
+      f.sqlite.prepare('SELECT id,part_number,description,quantity_on_hand FROM parts WHERE id=1').get(),
+      { id: 1, part_number: 'PART-1', description: 'Test part', quantity_on_hand: 12 }
+    );
+    assert.equal(f.sqlite.prepare('SELECT quantity_on_hand FROM part_warehouse_stock WHERE id=1').get().quantity_on_hand, 2);
+  } finally { f.sqlite.close(); }
+});
+
+test('deleted part numbers remain reserved so a new part gets an actionable error', async () => {
+  const f = fixture();
+  try {
+    f.sqlite.prepare("UPDATE parts SET deleted_at='2026-12-10' WHERE id=2").run();
+    await assert.rejects(
+      inventory.savePart(f.db, { partNumber: 'PART-2', description: 'Duplicate', quantityOnHand: 0 }),
+      /Part number PART-2 belongs to a deleted inventory record and is reserved/
+    );
+    assert.equal(f.sqlite.prepare("SELECT COUNT(*) AS count FROM parts WHERE part_number='PART-2'").get().count, 1);
+  } finally { f.sqlite.close(); }
+});
+
 test('printed warehouse audit includes every bin once and uses physical stock including reserved units', async () => {
   const f = fixture();
   try {
