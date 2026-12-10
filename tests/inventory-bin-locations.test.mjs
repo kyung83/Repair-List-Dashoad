@@ -130,7 +130,7 @@ test('part-number conflict on an edit is explained before any inventory record o
       /Part number PART-2 is already assigned to a different inventory item: Unassigned part/
     );
     assert.deepEqual(
-      f.sqlite.prepare('SELECT id,part_number,description,quantity_on_hand FROM parts WHERE id=1').get(),
+      { ...f.sqlite.prepare('SELECT id,part_number,description,quantity_on_hand FROM parts WHERE id=1').get() },
       { id: 1, part_number: 'PART-1', description: 'Test part', quantity_on_hand: 12 }
     );
     assert.equal(f.sqlite.prepare('SELECT quantity_on_hand FROM part_warehouse_stock WHERE id=1').get().quantity_on_hand, 2);
