@@ -292,7 +292,7 @@ export default function ShopDutiesSetupPage(){
 
     {data&&<section style={{...card,marginTop:18}}>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:12}}>
-        <div><span style={orangeTag}>CLARE · BATHROOM CLEANING</span><h2 style={title}>{bathroom?.active?"Bathroom Cleaning History":"Archived Checks"}</h2>
+        <div><span style={orangeTag}>CLARE · BATHROOM CLEANING</span> <span style={{...pill,background:bathroom?.active?"#e6f4ed":"#e9edf0",color:bathroom?.active?"#24624b":"#526171"}}>{bathroom?.active?"ACTIVE":"ARCHIVED"}</span><h2 style={title}>{bathroom?.active?"Bathroom Cleaning History":"Archived Checks"}</h2>
           <p style={descriptionStyle}>{bathroom?.active
             ?"This entire check can be archived from its active schedule card above. Completed checklists remain available here for reference."
             :"Bathroom Cleaning & Check is retired. Weekly scheduling and reminders are disabled, and all previous weeks remain preserved—even those never completed."}</p></div>
