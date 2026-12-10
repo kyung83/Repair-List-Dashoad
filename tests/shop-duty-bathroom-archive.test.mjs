@@ -102,7 +102,7 @@ test('archiving the whole check stops the program while retaining past and pendi
   assert.equal(f.sqlite.prepare("SELECT status FROM shop_duty_assignments WHERE id=10").get().status,'pending');
   assert.equal(f.sqlite.prepare("SELECT status FROM shop_duty_assignments WHERE id=13").get().status,'pending');
   const history=await getBathroomCleaningArchive(f.db);
-  assert.deepEqual(history.map(row=>row.id),[13,12,11,10]);
+  assert.deepEqual(Array.from(history,row=>row.id),[13,12,11,10]);
   assert.equal(history[1].items[0].result,'done');
   assert.equal((await setBathroomCleaningProgramArchived(f.db,1,{archived:true})).changed,false);
   const restored=await setBathroomCleaningProgramArchived(f.db,1,{archived:false});
