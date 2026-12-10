@@ -253,11 +253,13 @@ export default function ShopDutiesSetupPage(){
 
       <ChecklistEditor template={template} busy={busy} onSave={saveChecklist}/>
       {kind==="bathroom"&&<div style={{display:"grid",gap:8,borderTop:"1px solid #e7ecef",paddingTop:13}}>
-        <button type="button" disabled={busy} onClick={()=>void setBathroomProgramArchived(true)}
-          style={{...secondaryButton,borderColor:"#a57969",color:"#85462d"}}>
+        <button type="button" disabled={busy||started} onClick={()=>void setBathroomProgramArchived(true)}
+          style={{...secondaryButton,borderColor:"#a57969",color:"#85462d",opacity:started?0.55:1}}>
           ARCHIVE ENTIRE BATHROOM CHECK
         </button>
-        <small style={help}>Stops the whole weekly bathroom cleaning schedule without deleting any past work. You can restore it below.</small>
+        <small style={help}>{started
+          ?"This check is in progress. It must be completed before the entire schedule can be archived."
+          :"Stops the whole weekly bathroom cleaning schedule without deleting any past work. You can restore it below."}</small>
       </div>}
     </section>;
   }
