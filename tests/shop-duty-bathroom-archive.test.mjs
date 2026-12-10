@@ -114,20 +114,20 @@ test('archiving the whole check stops the program while retaining past and pendi
 
 test('archived checks cannot be re-assigned or shown as active duties',()=>{
  assert.match(source,/JOIN shop_duty_templates t ON t.id=a.template_id/);
- assert.match(source,/WHERE a.assigned_user_id=\\? AND a.status IN \\('pending','in_progress'\\) AND t.active=1/);
- assert.match(source,/WHERE t.active=1 AND a.status IN \\('pending','in_progress'\\) AND a.due_date < \\?/);
+ assert.match(source,/WHERE a.assigned_user_id=\? AND a.status IN \('pending','in_progress'\) AND t.active=1/);
+ assert.match(source,/WHERE t.active=1 AND a.status IN \('pending','in_progress'\) AND a.due_date < \?/);
  assert.match(source,/This Shop Duty check has been archived by management and cannot be started/);
  assert.match(source,/This Shop Duty check is archived. Restore it before assigning new work/);
 });
 
 test('bathroom archive stays manager-only and does not alter the technician workflow',()=>{
  assert.match(route,/const user = await requireManager\(request\)/);
- assert.match(route,/action === 'archiveBathroomWeek'/);
- assert.match(ui,/Bathroom Cleaning Archive/);
+ assert.match(route,/action === 'setBathroomProgramArchived'/);
+ assert.match(ui,/Archived Checks/);
  assert.match(ui,/ARCHIVE ENTIRE BATHROOM CHECK/);
  assert.match(ui,/RESTORE ENTIRE CHECK/);
  assert.doesNotMatch(ui,/ARCHIVE MISSED WEEK/);
  assert.match(ui,/data\.bathroomArchive/);
- assert.match(ui,/entry\.status==="completed"\?"COMPLETED":"ARCHIVED · NOT COMPLETED"/);
+ assert.match(ui,/PENDING WHEN ARCHIVED/);
  assert.doesNotMatch(ui,/DELETE FROM shop_duty_assignments/);
 });
