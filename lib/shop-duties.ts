@@ -179,13 +179,13 @@ async function assignmentDetails(db:D1Database, assignmentId:number) {
   const assignment = await db.prepare(q(
     'SELECT a.id,a.template_id,a.period_key,a.due_date,a.assigned_user_id,a.status,a.repair_id,',
     'a.supplies_needed,a.notes,a.started_at,a.completed_at,',
-    't.template_key,t.name,t.description,t.cadence,t.assignment_mode',
+    't.template_key,t.name,t.description,t.cadence,t.assignment_mode,t.active AS template_active',
     'FROM shop_duty_assignments a JOIN shop_duty_templates t ON t.id=a.template_id',
     'WHERE a.id=?'
   )).bind(assignmentId).first<{
     id:number;template_id:number;period_key:string;due_date:string;assigned_user_id:number;status:string;
     repair_id:number|null;supplies_needed:string;notes:string;started_at:string|null;completed_at:string|null;
-    template_key:string;name:string;description:string;cadence:string;assignment_mode:string;
+    template_key:string;name:string;description:string;cadence:string;assignment_mode:string;template_active:number;
   }>();
   if (!assignment) return null;
 
@@ -207,6 +207,7 @@ async function assignmentDetails(db:D1Database, assignmentId:number) {
     description:assignment.description,
     cadence:assignment.cadence,
     assignmentMode:assignment.assignment_mode,
+    templateActive:Boolean(assignment.template_active),
     periodKey:assignment.period_key,
     dueDate:assignment.due_date,
     assignedUserId:Number(assignment.assigned_user_id),
@@ -226,8 +227,8 @@ async function assignmentDetails(db:D1Database, assignmentId:number) {
 export async function getCurrentShopDutiesForUser(db:D1Database, user:ShopDutySessionUser, now:Date|number = Date.now()) {
   await ensureCurrentShopDutyAssignments(db, now);
   const rows = await db.prepare(q(
-    'SELECT id FROM shop_duty_assignments',
-    "WHERE assigned_user_id=? AND status IN ('pending','in_progress')",
+    'SELECT a.id FROM shop_duty_assignments a JOIN shop_duty_templates t ON t.id=a.template_id',
+    "WHERE a.assigned_user_id=? AND a.status IN ('pending','in_progress') AND t.active=1",
     'ORDER BY due_date,id'
   )).bind(user.id).all<{id:number}>();
   const duties = [];
@@ -298,6 +299,7 @@ async function startTimerForRepair(
 export async function startShopDuty(db:D1Database, user:ShopDutySessionUser, assignmentId:unknown) {
   const assignment = await requireOwnedAssignment(db, user, assignmentId);
   if (assignment.status === 'completed' || assignment.status === 'skipped') throw new Error('This shop duty is already closed.');
+  if (!assignment.templateActive) throw new Error('This Shop Duty check has been archived by management and cannot be started.');
   const technician = await requireTechnician(db, user);
 
   if (assignment.status === 'in_progress' && assignment.repairId) {
@@ -442,6 +444,36 @@ export async function completeShopDuty(db:D1Database, user:ShopDutySessionUser, 
   return { ok:true, assignmentId:assignment.id, repairId:'repair-' + repairId, hours:stopped.hours, completed:true };
 }
 
+/** Retire or restore the entire weekly bathroom cleaning template without deleting
+ * past assignment rows, checklist responses, notes, or completed shop labor. */
+export async function setBathroomCleaningProgramArchived(
+  db:D1Database,managerUserId:number,body:Record<string,unknown>
+) {
+  if(typeof body.archived!=='boolean')throw new Error('Specify whether to archive or restore the Bathroom Cleaning & Check.');
+  const archived=body.archived;
+  const template=await db.prepare(
+    "SELECT id,active FROM shop_duty_templates WHERE template_key='bathroom-weekly'"
+  ).first<{id:number;active:number}>();
+  if(!template)throw new Error('Bathroom Cleaning & Check was not found.');
+  const active=Boolean(template.active);
+  if(active===!archived)return {ok:true,archived,changed:false};
+  if(archived){
+    const started=await db.prepare(
+      "SELECT id FROM shop_duty_assignments WHERE template_id=? AND status='in_progress' LIMIT 1"
+    ).bind(template.id).first<{id:number}>();
+    if(started)throw new Error('A bathroom cleaning check is in progress. Have the mechanic complete it before archiving the entire check.');
+  }
+  const updated=await db.prepare(
+    'UPDATE shop_duty_templates SET active=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND active=?'
+  ).bind(archived?0:1,template.id,active?1:0).run();
+  if(Number(updated.meta.changes??0)!==1)throw new Error('Bathroom Cleaning & Check changed during this request. Refresh Shop Duties.');
+  if(!archived){
+    const reactivated=(await getTemplates(db,false)).find(item=>Number(item.id)===template.id);
+    if(reactivated)await ensureAssignment(db,reactivated,Date.now());
+  }
+  return {ok:true,archived,changed:true,templateId:template.id,updatedByUserId:managerUserId};
+}
+
 export async function getBathroomCleaningArchive(db:D1Database) {
   // Completed weekly checks are retained automatically. A manager may explicitly
   // close an overdue, never-started check as skipped without pretending it was done.
@@ -452,7 +484,7 @@ export async function getBathroomCleaningArchive(db:D1Database) {
     'FROM shop_duty_assignments a',
     'JOIN shop_duty_templates t ON t.id=a.template_id',
     'JOIN app_users u ON u.id=a.assigned_user_id',
-    "WHERE t.template_key='bathroom-weekly' AND a.status IN ('completed','skipped')",
+    "WHERE t.template_key='bathroom-weekly' AND (a.status IN ('completed','skipped') OR t.active=0)",
     'ORDER BY a.due_date DESC,a.id DESC LIMIT 100'
   )).all<{
     id:number;period_key:string;due_date:string;status:string;assigned_user_id:number;
@@ -576,7 +608,7 @@ export async function getShopDutySetupData(db:D1Database, now:Date|number = Date
         id:Number(item.id), section:item.section_name, text:item.item_text,
         sortOrder:Number(item.sort_order), required:Boolean(item.required),
       })),
-      currentAssignment:current ? {
+      currentAssignment:template.active && current ? {
         id:Number(current.id), periodKey:current.period_key, dueDate:current.due_date,
         assignedUserId:Number(current.assigned_user_id), assignedName:current.assigned_name, status:current.status,
         overdue:current.status !== 'completed' && current.status !== 'skipped' && current.due_date < today,
@@ -591,7 +623,7 @@ export async function getShopDutySetupData(db:D1Database, now:Date|number = Date
     'FROM shop_duty_assignments a',
     'JOIN app_users u ON u.id=a.assigned_user_id',
     'JOIN shop_duty_templates t ON t.id=a.template_id',
-    "WHERE a.status IN ('pending','in_progress') AND a.due_date < ?",
+    "WHERE t.active=1 AND a.status IN ('pending','in_progress') AND a.due_date < ?",
     'ORDER BY a.due_date,a.id'
   )).bind(today).all<{
     id:number;due_date:string;status:string;assigned_user_id:number;assigned_name:string;
@@ -604,7 +636,7 @@ export async function getShopDutySetupData(db:D1Database, now:Date|number = Date
     'FROM shop_duty_assignments a',
     'JOIN app_users u ON u.id=a.assigned_user_id',
     'JOIN shop_duty_templates t ON t.id=a.template_id',
-    "WHERE a.status IN ('pending','in_progress') AND a.due_date = ?",
+    "WHERE t.active=1 AND a.status IN ('pending','in_progress') AND a.due_date = ?",
     'ORDER BY a.id'
   )).bind(today).all<{
     id:number;due_date:string;status:string;assigned_user_id:number;assigned_name:string;
@@ -714,6 +746,7 @@ export async function assignCurrentShopDuty(
 
   const template = (await getTemplates(db,false)).find((row) => Number(row.id) === templateId);
   if (!template) throw new Error('Shop Duty template was not found.');
+  if (!template.active) throw new Error('This Shop Duty check is archived. Restore it before assigning new work.');
 
   const user = await db.prepare(q(
     'SELECT id,display_name,technician_id FROM app_users',
