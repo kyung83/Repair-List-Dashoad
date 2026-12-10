@@ -234,7 +234,7 @@ export async function savePart(db: D1Database, body: Record<string, unknown>) {
       throw new Error(`Part number ${existing.part_number} belongs to a deleted inventory record and is reserved to protect its history. Ask an administrator to review it before reusing this number.`);
     }
     if (existing.inventory_class === 'one_time') {
-      throw new Error(`Part number ${existing.part_number} already exists as a one-time part (${existing.description}). Use Previous One-Time Parts on Parts Desk to convert it to stock while preserving its repair history.`);
+      throw new Error(`Part number ${existing.part_number} already exists as a one-time part (${existing.description}). Search Previous One-Time Parts on Parts Desk and use Convert to Inventory so its repair history stays together.`);
     }
     throw new Error(`Part number ${existing.part_number} is already assigned to a different inventory item: ${existing.description} (record #${existing.id}). Open that part or use a different number. No part or stock data was changed.`);
   }
