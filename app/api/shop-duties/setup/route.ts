@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { getSessionUser } from '@/lib/auth';
-import { archiveOverdueBathroomCleaning, assignCurrentShopDuty, getShopDutySetupData, saveShopDutyChecklist, updateShopDutyTemplate } from '@/lib/shop-duties';
+import { archiveOverdueBathroomCleaning, assignCurrentShopDuty, getShopDutySetupData, saveShopDutyChecklist, setBathroomCleaningProgramArchived, updateShopDutyTemplate } from '@/lib/shop-duties';
 
 async function requireManager(request:Request) {
   const user = await getSessionUser(env.DB, request);
@@ -34,6 +34,9 @@ export async function POST(request:Request) {
     }
     if (action === 'archiveBathroomWeek') {
       return Response.json(await archiveOverdueBathroomCleaning(env.DB, user.id, body));
+    }
+    if (action === 'setBathroomProgramArchived') {
+      return Response.json(await setBathroomCleaningProgramArchived(env.DB, user.id, body));
     }
     return Response.json({ error:'Unknown Shop Duty setup action.' }, { status:400 });
   } catch (error) {
