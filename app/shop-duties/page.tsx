@@ -36,6 +36,12 @@ function dueLabel(value:string|undefined){
   const date=new Date(value+"T12:00:00");
   return Number.isNaN(date.getTime())?value:date.toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric",year:"numeric"});
 }
+function completedLabel(value:string|null){
+  if(!value)return "Not completed";
+  const timestamp=/Z$|[+-]\\d{2}:?\\d{2}$/.test(value)?value:value.replace(" ","T")+"Z";
+  const date=new Date(timestamp);
+  return Number.isNaN(date.getTime())?value:date.toLocaleString();
+}
 function statusLabel(value:string|undefined){
   if(!value)return "NOT ASSIGNED";
   return value.replaceAll("_"," ").toUpperCase();
@@ -294,7 +300,7 @@ export default function ShopDutiesSetupPage(){
             </span>
           </summary>
           <div style={{display:"grid",gap:9,marginTop:13,fontSize:12}}>
-            <div><b>Week:</b> {entry.periodKey.replace("week:","")} · <b>Completed:</b> {entry.completedAt?new Date(entry.completedAt.replace(" ","T")+"Z").toLocaleString():"Not completed"}</div>
+            <div><b>Week:</b> {entry.periodKey.replace("week:","")} · <b>Completed:</b> {completedLabel(entry.completedAt)}</div>
             {entry.suppliesNeeded&&<div><b>Supplies needed:</b> {entry.suppliesNeeded}</div>}
             {entry.notes&&<div style={{whiteSpace:"pre-wrap"}}><b>Notes / archive reason:</b> {entry.notes}</div>}
             {entry.items.length>0&&<div style={{display:"grid",gap:6}}>
