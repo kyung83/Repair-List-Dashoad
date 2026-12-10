@@ -442,6 +442,80 @@ export async function completeShopDuty(db:D1Database, user:ShopDutySessionUser, 
   return { ok:true, assignmentId:assignment.id, repairId:'repair-' + repairId, hours:stopped.hours, completed:true };
 }
 
+export async function getBathroomCleaningArchive(db:D1Database) {
+  // Completed weekly checks are retained automatically. A manager may explicitly
+  // close an overdue, never-started check as skipped without pretending it was done.
+  const assignments = await db.prepare(q(
+    'SELECT a.id,a.period_key,a.due_date,a.status,a.assigned_user_id,',
+    'u.display_name AS assigned_name,a.started_at,a.completed_at,',
+    'a.notes,a.supplies_needed,a.updated_at',
+    'FROM shop_duty_assignments a',
+    'JOIN shop_duty_templates t ON t.id=a.template_id',
+    'JOIN app_users u ON u.id=a.assigned_user_id',
+    "WHERE t.template_key='bathroom-weekly' AND a.status IN ('completed','skipped')",
+    'ORDER BY a.due_date DESC,a.id DESC LIMIT 100'
+  )).all<{
+    id:number;period_key:string;due_date:string;status:string;assigned_user_id:number;
+    assigned_name:string;started_at:string|null;completed_at:string|null;
+    notes:string;supplies_needed:string;updated_at:string;
+  }>();
+  const archivedIds = assignments.results.map(row=>Number(row.id));
+  if (!archivedIds.length) return [];
+  const placeholders=archivedIds.map(()=>'?').join(',');
+  const results = await db.prepare(q(
+    'SELECT r.assignment_id,i.section_name,i.item_text,r.result,r.comment',
+    'FROM shop_duty_item_results r',
+    'JOIN shop_duty_template_items i ON i.id=r.item_id',
+    `WHERE r.assignment_id IN (${placeholders})`,
+    'ORDER BY r.assignment_id,i.sort_order,i.id'
+  )).bind(...archivedIds).all<{
+    assignment_id:number;section_name:string;item_text:string;result:string;comment:string;
+  }>();
+  const itemsByAssignment=new Map<number,Array<{section:string;text:string;result:string;comment:string}>>();
+  for (const row of results.results) {
+    const list=itemsByAssignment.get(Number(row.assignment_id))??[];
+    list.push({section:row.section_name,text:row.item_text,result:row.result,comment:row.comment});
+    itemsByAssignment.set(Number(row.assignment_id),list);
+  }
+  return assignments.results.map(row=>({
+    id:Number(row.id),periodKey:row.period_key,dueDate:row.due_date,
+    assignedUserId:Number(row.assigned_user_id),assignedName:row.assigned_name,
+    status:row.status,startedAt:row.started_at,completedAt:row.completed_at,
+    suppliesNeeded:row.supplies_needed,notes:row.notes,updatedAt:row.updated_at,
+    items:itemsByAssignment.get(Number(row.id))??[],
+  }));
+}
+
+export async function archiveOverdueBathroomCleaning(
+  db:D1Database,managerUserId:number,body:Record<string,unknown>
+) {
+  const assignmentId=integer(body.assignmentId);
+  const reason=cleanText(body.reason,500);
+  if(!assignmentId)throw new Error('Choose a bathroom cleaning week to archive.');
+  if(!reason)throw new Error('Enter a reason for archiving this missed bathroom cleaning week.');
+  const today=dateString();
+  const row=await db.prepare(q(
+    'SELECT a.id,a.status,a.due_date,a.period_key',
+    'FROM shop_duty_assignments a JOIN shop_duty_templates t ON t.id=a.template_id',
+    "WHERE a.id=? AND t.template_key='bathroom-weekly'"
+  )).bind(assignmentId).first<{id:number;status:string;due_date:string;period_key:string}>();
+  if(!row)throw new Error('Bathroom cleaning assignment was not found.');
+  if(row.status!=='pending')throw new Error('Only never-started bathroom cleaning assignments can be archived as missed.');
+  if(row.due_date>=today)throw new Error('The current or a future bathroom cleaning assignment cannot be archived. Only overdue weeks are eligible.');
+  const actor=await db.prepare('SELECT display_name FROM app_users WHERE id=?')
+    .bind(managerUserId).first<{display_name:string}>();
+  const note=`Archived without completion on ${today} by ${actor?.display_name??'manager'}: ${reason}`;
+  const saved=await db.prepare(q(
+    "UPDATE shop_duty_assignments SET status='skipped',",
+    "notes=CASE WHEN TRIM(COALESCE(notes,''))='' THEN ? ELSE notes || char(10) || ? END,",
+    'updated_at=CURRENT_TIMESTAMP',
+    "WHERE id=? AND status='pending' AND due_date < ?",
+    "AND template_id IN (SELECT id FROM shop_duty_templates WHERE template_key='bathroom-weekly')"
+  )).bind(note,note,assignmentId,today).run();
+  if(Number(saved.meta.changes??0)!==1)throw new Error('This assignment changed before archiving. Refresh Shop Duties and try again.');
+  return {ok:true,assignmentId,status:'skipped',archivedWithoutCompletion:true};
+}
+
 export async function getShopDutySetupData(db:D1Database, now:Date|number = Date.now()) {
   await ensureCurrentShopDutyAssignments(db, now);
   const [templateRows, mechanics, shifts, selected] = await Promise.all([
@@ -537,6 +611,8 @@ export async function getShopDutySetupData(db:D1Database, now:Date|number = Date
     template_id:number;template_key:string;template_name:string;
   }>();
 
+  const bathroomArchive=await getBathroomCleaningArchive(db);
+
   const mapAlert=(row:{id:number;due_date:string;status:string;assigned_user_id:number;assigned_name:string;template_id:number;template_key:string;template_name:string})=>({
     id:Number(row.id), templateId:Number(row.template_id), templateKey:row.template_key, templateName:row.template_name,
     dueDate:row.due_date, status:row.status, assignedUserId:Number(row.assigned_user_id), assignedName:row.assigned_name,
@@ -544,6 +620,7 @@ export async function getShopDutySetupData(db:D1Database, now:Date|number = Date
 
   return {
     templates:templateData,
+    bathroomArchive,
     overdueAssignments:overdueRows.results.map(mapAlert),
     dueTodayAssignments:dueTodayRows.results.map(mapAlert),
     mechanics:mechanics.results.map((row) => ({
