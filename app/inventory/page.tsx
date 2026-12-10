@@ -673,6 +673,9 @@ export default function InventoryPage() {
   }
 
   const editingItem = part.id ? (data?.parts ?? []).find((item) => item.id === part.id) ?? null : null;
+  const partNumberConflict = (data?.parts ?? []).find(
+    (item) => item.id !== part.id && item.partNumber.trim().toUpperCase() === part.partNumber.trim().toUpperCase()
+  ) ?? null;
   const editingWarehouseStocks = editingItem?.warehouseStocks ?? [];
   const editingPhysicalTotal = editingWarehouseStocks.reduce((sum, stock) => sum + Number(stock.physicalOnHand ?? stock.quantityOnHand), 0);
   const selectedVendors = (data?.vendors ?? []).filter((itemVendor) => part.vendorIds.includes(itemVendor.id));
@@ -805,7 +808,11 @@ export default function InventoryPage() {
           <form onSubmit={savePart} className={pageStyles.partForm} role="dialog" aria-modal="true" aria-labelledby="inventory-part-form-title" aria-busy={partSaving}>
             <header className={pageStyles.modalHeader}><div><h2 id="inventory-part-form-title">{part.id ? "Part details" : "New inventory item"}</h2><p>{part.id ? `${part.partNumber} · ${part.description}` : part.sourceRequestId ? `Create a stocked item for the technician request · Qty requested ${part.sourceRequestedQuantity || "—"}` : "Create a normal stocked item. One-time/non-stock purchases are created from Parts Desk."}</p></div><button type="button" className={pageStyles.detailsButton} disabled={partSaving} onClick={() => { setShowPartForm(false); setPart(blankPart); }}>Close</button></header>
             {message && <p role="alert" style={{ gridColumn: "1 / -1", background: "#fff8e6", padding: 12, borderRadius: 7, margin: 0 }}>{message}</p>}
-            <label className={pageStyles.field}>Part number<input required value={part.partNumber} onChange={(event) => setPart({ ...part, partNumber: event.target.value })} disabled={partSaving} /></label>
+            <label className={pageStyles.field}>Part number<input required value={part.partNumber} onChange={(event) => { setPart({ ...part, partNumber: event.target.value }); setMessage(""); }} disabled={partSaving} /></label>
+            {partNumberConflict && <div role="alert" style={{ gridColumn: "1 / -1", border: "1px solid #e7ba6f", borderRadius: 9, padding: 12, background: "#fff8e6", color: "#543b10", fontSize: 13 }}>
+              <strong>Part number already in use.</strong> {partNumberConflict.partNumber} belongs to a different inventory item: <b>{partNumberConflict.description}</b>. Saving this number would mix two separate parts. Nothing has been changed.
+              <div style={{ marginTop: 8 }}><button type="button" disabled={partSaving} onClick={() => { if (window.confirm("Open the existing inventory item? Unsaved changes here will be discarded.")) editPart(partNumberConflict); }} style={{ border: "1px solid #9c6a28", borderRadius: 7, background: "white", color: "#654211", padding: "7px 11px", fontWeight: 800, cursor: "pointer" }}>Open existing part</button></div>
+            </div>}
             <label className={pageStyles.field}>Description<input required value={part.description} onChange={(event) => setPart({ ...part, description: event.target.value })} disabled={partSaving} /></label>
             {!part.id && <label className={pageStyles.field}>Initial warehouse
               <select required={part.quantityOnHand > 0 || Boolean(part.sourceRequestId)} value={part.initialWarehouseCode} onChange={(event) => setPart({ ...part, initialWarehouseCode: event.target.value })} disabled={partSaving}>
@@ -912,7 +919,7 @@ export default function InventoryPage() {
               <div style={{ display: "flex", gap: 8 }}>
                 {partStatus === "archived" && part.id && editingItem && <button type="button" disabled={partSaving} onClick={() => void restorePart(editingItem)} style={{ padding: "11px 16px", border: "1px solid #2f6f60", borderRadius: 8, background: "white", color: "#2f6f60", fontWeight: 900 }}>Restore Global Legacy Archive</button>}
               </div>
-              <div style={{ display: "flex", gap: 10 }}><button type="button" disabled={partSaving} onClick={() => { setShowPartForm(false); setPart(blankPart); }} className={pageStyles.detailsButton}>Cancel</button><button type="submit" disabled={partSaving} style={{ border: 0, borderRadius: 8, padding: "11px 18px", background: "#2f6f60", color: "white", fontWeight: 800, opacity: partSaving ? 0.6 : 1 }}>{partSaving ? "Saving…" : "Save part"}</button></div>
+              <div style={{ display: "flex", gap: 10 }}><button type="button" disabled={partSaving} onClick={() => { setShowPartForm(false); setPart(blankPart); }} className={pageStyles.detailsButton}>Cancel</button><button type="submit" disabled={partSaving || Boolean(partNumberConflict)} style={{ border: 0, borderRadius: 8, padding: "11px 18px", background: "#2f6f60", color: "white", fontWeight: 800, opacity: partSaving || partNumberConflict ? 0.6 : 1 }}>{partSaving ? "Saving…" : "Save part"}</button></div>
             </div>
           </form>
         </div>
