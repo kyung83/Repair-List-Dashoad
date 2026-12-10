@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import ModuleTabs from "../module-tabs";
 import {getAssignedYard} from "@/lib/client-assigned-yard";
 
@@ -25,6 +26,14 @@ function money(value:number|null){return value==null?"—":value.toLocaleString(
 function modelName(value:string){return value==="openai/gpt-5.6-sol"?"GPT-5.6 Sol":value==="@cf/qwen/qwen3.8-27b"?"Qwen fallback":value||"AI"}
 function normalizePartLookup(value:string){return value.toUpperCase().replace(/[^A-Z0-9]/g,"")}
 function isKnownPartReference(part:Part,value:string){const key=normalizePartLookup(value);if(!key)return false;return normalizePartLookup(part.partNumber)===key||(part.crossReferences??[]).some(reference=>normalizePartLookup(reference)===key)}
+function measurePartSearch(input:HTMLInputElement){
+  const rect=input.getBoundingClientRect();
+  const below=Math.max(0,window.innerHeight-rect.bottom-12),above=Math.max(0,rect.top-12);
+  const openAbove=below<360&&above>below;
+  const maxHeight=Math.max(80,Math.min(440,(openAbove?above:below)-4));
+  const width=Math.min(600,Math.max(0,window.innerWidth-24));
+  return {left:Math.max(12,Math.min(rect.left,window.innerWidth-width-12)),top:openAbove?Math.max(8,rect.top-maxHeight-4):rect.bottom+4,maxHeight};
+}
 
 function loadPdfScript(){
   return new Promise<void>((resolve,reject)=>{
@@ -81,6 +90,8 @@ export default function PartsReceivingPage(){
   const[busy,setBusy]=useState<""|"scan"|"receive">(""),[message,setMessage]=useState(""),[activeSearchIndex,setActiveSearchIndex]=useState<number|null>(null),[entryMode,setEntryMode]=useState<""|"scan"|"manual">("");
   const[vendorSearchOpen,setVendorSearchOpen]=useState(false),[showAddVendor,setShowAddVendor]=useState(false),[vendorBusy,setVendorBusy]=useState(false);
   const[newVendor,setNewVendor]=useState({name:"",phone:"",email:"",notes:""});
+  const partSearchInput=useRef<HTMLInputElement|null>(null);
+  const[partSearchPosition,setPartSearchPosition]=useState<{left:number;top:number;maxHeight:number}|null>(null);
 
   async function load(){
     const[inventoryResponse,receiptResponse]=await Promise.all([fetch("/api/inventory",{cache:"no-store"}),fetch("/api/parts-receiving",{cache:"no-store"})]);
@@ -96,11 +107,18 @@ export default function PartsReceivingPage(){
     }
   }
   useEffect(()=>{void load().catch(error=>setMessage(error instanceof Error?error.message:"Parts Receiving could not be loaded."))},[]);
+  useEffect(()=>{
+    if(activeSearchIndex===null)return;
+    const reposition=()=>{if(partSearchInput.current)setPartSearchPosition(measurePartSearch(partSearchInput.current))};
+    window.addEventListener("scroll",reposition,true);
+    window.addEventListener("resize",reposition);
+    return ()=>{window.removeEventListener("scroll",reposition,true);window.removeEventListener("resize",reposition)};
+  },[activeSearchIndex]);
 
   const partOptions=useMemo(()=>(data?.parts??[]).slice().sort((a,b)=>a.partNumber.localeCompare(b.partNumber,undefined,{numeric:true})),[data]);
   const partById=useMemo(()=>new Map(partOptions.map(part=>[String(part.id),part])),[partOptions]);
   const vendorMatches=useMemo(()=>{const q=vendor.trim().toLowerCase();return(data?.vendors??[]).filter(item=>!q||[item.name,item.phone,item.email].join(" ").toLowerCase().includes(q)).slice(0,8)},[data,vendor]);
-  function searchParts(value:string){const term=value.trim().toLowerCase();if(!term)return[];return partOptions.filter(part=>`${part.partNumber} ${part.description} ${(part.crossReferences??[]).join(" ")}`.toLowerCase().includes(term)).slice(0,8)}
+  function searchParts(value:string){const term=value.trim().toLowerCase();if(!term)return[];return partOptions.filter(part=>`${part.partNumber} ${part.description} ${(part.crossReferences??[]).join(" ")}`.toLowerCase().includes(term)).slice(0,20)}
   function blankManualLine():EditableLine{return{partNumber:"",description:"",quantity:1,unitCost:null,lineTotal:null,matchedPartId:null,canonicalPartNumber:"",canonicalDescription:"",matchedBy:"",matchCount:0,receive:true,manual:true,partId:"",inventorySearch:"",quantityText:"1",unitCostText:"",rememberCrossReference:false}}
   function startManual(){setBusy("");setMessage("Manual receiving started. Search an existing vendor or add one, enter the invoice or packing slip number, and the parts received.");setEntryMode("manual");setFileName("");setModel("");setUncertain([]);setReceiptGroupKey(crypto.randomUUID());setVendor("");setVendorSearchOpen(false);setShowAddVendor(false);setInvoiceNumber("");setInvoiceDate("");setLines([blankManualLine()]);setActiveSearchIndex(null)}
   function addManualLine(){setLines(current=>[...current,blankManualLine()])}
@@ -215,18 +233,18 @@ export default function PartsReceivingPage(){
                   value={line.inventorySearch}
                   disabled={!line.receive}
                   placeholder="Search part #, cross-ref or description…"
-                  onFocus={()=>setActiveSearchIndex(index)}
+                  onFocus={event=>{partSearchInput.current=event.currentTarget;setPartSearchPosition(measurePartSearch(event.currentTarget));setActiveSearchIndex(index)}}
                   onBlur={()=>window.setTimeout(()=>setActiveSearchIndex(current=>current===index?null:current),120)}
-                  onChange={event=>{setActiveSearchIndex(index);updateLine(index,{inventorySearch:event.target.value,partId:"",rememberCrossReference:false})}}
+                  onChange={event=>{partSearchInput.current=event.currentTarget;setPartSearchPosition(measurePartSearch(event.currentTarget));setActiveSearchIndex(index);updateLine(index,{inventorySearch:event.target.value,partId:"",rememberCrossReference:false})}}
                   style={{...input,minWidth:245,width:"100%"}}
                 />
-                {searchResults.length>0&&<div style={partSearchResults}>{searchResults.map(part=><button
+                {searchResults.length>0&&partSearchPosition&&typeof document!=="undefined"&&createPortal(<div style={{...partSearchResults,...partSearchPosition}}>{searchResults.map(part=><button
                   key={part.id}
                   type="button"
                   onMouseDown={event=>event.preventDefault()}
                   onClick={()=>{updateLine(index,{partId:String(part.id),inventorySearch:`${part.partNumber} — ${part.description}`,rememberCrossReference:Boolean(line.partNumber&&!isKnownPartReference(part,line.partNumber))});setActiveSearchIndex(null)}}
                   style={partSearchResult}
-                ><span><b>{part.partNumber}</b> — {part.description}{(part.crossReferences??[]).length>0&&<small style={small}>Cross: {(part.crossReferences??[]).join(" · ")}</small>}</span></button>)}</div>}
+                ><span><b>{part.partNumber}</b> — {part.description}{(part.crossReferences??[]).length>0&&<small style={small}>Cross: {(part.crossReferences??[]).join(" · ")}</small>}</span></button>)}</div>,document.body)}
               </div>
               {autoSelected&&line.canonicalPartNumber&&<small style={matchNote}>{line.matchedBy===line.canonicalPartNumber?"Exact part match":`Cross-reference ${line.matchedBy}`} → {line.canonicalPartNumber}</small>}
               {chosen&&!autoSelected&&<small style={matchNote}>Selected → {chosen.partNumber}</small>}</td>
@@ -293,7 +311,7 @@ const good={display:"inline-block",padding:"4px 7px",borderRadius:999,background
 const needsReview={display:"inline-block",padding:"4px 7px",borderRadius:999,background:"#fff0d7",color:"#9a5a05",fontSize:10,fontWeight:950} as const;
 const removeButton={display:"block",marginTop:7,padding:"4px 7px",border:"1px solid #d7a3a3",borderRadius:6,background:"white",color:"#8a2f2f",fontSize:9,fontWeight:900,cursor:"pointer"} as const;
 const partSearchWrap={position:"relative" as const,minWidth:245} as const;
-const partSearchResults={position:"absolute" as const,left:0,top:"calc(100% + 4px)",zIndex:20,width:600,maxWidth:"calc(100vw - 48px)",boxSizing:"border-box" as const,maxHeight:260,overflowY:"auto" as const,border:"1px solid #c9d4cf",borderRadius:8,background:"white",boxShadow:"0 8px 24px rgba(18,35,52,.16)"} as const;
+const partSearchResults={position:"fixed" as const,zIndex:10020,width:600,maxWidth:"calc(100vw - 24px)",boxSizing:"border-box" as const,maxHeight:440,overflowY:"auto" as const,border:"1px solid #c9d4cf",borderRadius:8,background:"white",boxShadow:"0 8px 24px rgba(18,35,52,.16)"} as const;
 const partSearchResult={display:"block",width:"100%",padding:"9px 10px",border:0,borderBottom:"1px solid #edf0f2",background:"white",textAlign:"left" as const,cursor:"pointer",fontSize:12,color:"#243341"} as const;
 const receiptRow={display:"grid",gridTemplateColumns:"minmax(180px,1.3fr) minmax(140px,.8fr) minmax(190px,1fr) minmax(150px,.7fr)",gap:12,alignItems:"center",padding:"10px 11px",border:"1px solid #e5e9ed",borderRadius:9,background:"#fbfcfb"} as const;
 const empty={padding:20,textAlign:"center" as const,color:"#71808e",border:"1px dashed #d2d9df",borderRadius:9} as const;
