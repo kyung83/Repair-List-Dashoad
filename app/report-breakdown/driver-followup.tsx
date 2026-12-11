@@ -143,7 +143,7 @@ export default function DriverFollowup({breakdownId,token,onReportAnother}:Props
       const response=await fetch(`/api/breakdowns/driver?${params.toString()}`,{cache:'no-store'});
       const payload=await response.json() as {breakdown?:DriverFollowupState;error?:string};
       if(!response.ok||!payload.breakdown)throw new Error(payload.error||'Breakdown follow-up could not be loaded.');
-      if(payload.breakdown.rollingAt||payload.breakdown.closed||payload.breakdown.status==='not_breakdown'||payload.breakdown.status==='complete'){
+      if(payload.breakdown.closed||payload.breakdown.status==='not_breakdown'||payload.breakdown.status==='complete'){
         onReportAnother();
         return;
       }
@@ -178,8 +178,7 @@ export default function DriverFollowup({breakdownId,token,onReportAnother}:Props
       if(!response.ok||!payload.breakdown)throw new Error(payload.error||'Breakdown status could not be updated.');
       setState(payload.breakdown);
       if(name==='rolling'){
-        setMessage('Repair finished and rolling recorded. Returning to the breakdown page...');
-        window.setTimeout(()=>onReportAnother(),650);
+        setMessage('Repair Finished / Rolling recorded. You can still upload a receipt here before the office closes the breakdown. Remember to upload the receipt separately in the BILL app.');
       }else{
         setMessage('Tech arrival recorded and emailed to the breakdown thread.');
       }
@@ -188,7 +187,9 @@ export default function DriverFollowup({breakdownId,token,onReportAnother}:Props
     }finally{setBusy('');}
   }
 
-  async function uploadReceipt(files:File[]){
+  async function uploadReceipt(files:File[],filePicker?:HTMLInputElement){
+    // Reset the native picker so a failed photo can be selected again on a phone.
+    if(filePicker)filePicker.value='';
     if(!files.length)return;
     setBusy('receipt');
     setMessage('Preparing receipt photo...');
@@ -213,9 +214,11 @@ export default function DriverFollowup({breakdownId,token,onReportAnother}:Props
       }
       if(!response.ok||!payload.breakdown)throw new Error(payload.error||'Receipt could not be uploaded.');
       setState(payload.breakdown);
-      setMessage('Receipt uploaded. Northern will read and review it on our side.');
+      if(!payload.breakdown.receipt.uploaded)throw new Error('The receipt was not confirmed as saved. Please try again.');
+      setMessage('Receipt successfully uploaded to Northern. You must also upload the receipt in the BILL app. These are two separate uploads.');
     }catch(error){
-      setMessage(error instanceof Error?error.message:'Receipt could not be uploaded.');
+      const reason=error instanceof Error?error.message:'Receipt could not be uploaded.';
+      setMessage(`Receipt NOT uploaded: ${reason} If it keeps failing, try one photo at a time or contact dispatch.`);
     }finally{
       setBusy('');
     }
@@ -276,7 +279,7 @@ export default function DriverFollowup({breakdownId,token,onReportAnother}:Props
               <div style={{display:'grid',gap:7}}>
                 <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',fontWeight:850,color:'#243447'}}>
                   <span>{receiptUploaded?'✓ Receipt Uploaded':'Upload Receipt'}</span>
-                  <small>{receiptUploaded?'Select again to replace':'Optional'}</small>
+                  <small>{receiptUploaded?'Select again to replace':'Upload here, too'}</small>
                 </div>
                 <input
                   type="file"
@@ -285,10 +288,13 @@ export default function DriverFollowup({breakdownId,token,onReportAnother}:Props
                   multiple
                   aria-label="Upload Receipt"
                   disabled={busy!==''||Boolean(state?.closed)}
-                  onChange={(event)=>void uploadReceipt(Array.from(event.target.files||[]).slice(0,3))}
+                  onChange={(event)=>void uploadReceipt(Array.from(event.target.files||[]).slice(0,3),event.currentTarget)}
                   style={{width:'100%',minHeight:68,padding:'14px',border:'1px solid #c9d4cf',borderRadius:12,background:'#fff',color:'#1b2421',fontSize:16,boxSizing:'border-box'}}
                 />
-                {busy==='receipt'&&<small style={{color:'#68746f'}}>Preparing and uploading receipt...</small>}
+                <div role="note" style={{padding:'12px 14px',border:'2px solid #d39b36',borderRadius:10,background:'#fff8e7',color:'#68430b',fontSize:14,lineHeight:1.45}}>
+                  <strong>REQUIRED: UPLOAD THE RECEIPT IN THE BILL APP.</strong> Uploading a receipt here sends it to Northern's breakdown team only. It does not upload it to BILL.
+                </div>
+                {busy==='receipt'&&<small role="status" style={{color:'#68746f'}}>Preparing and uploading receipt... Keep this page open until you see confirmation.</small>}
               </div>
 
               <button
@@ -304,10 +310,15 @@ export default function DriverFollowup({breakdownId,token,onReportAnother}:Props
             </div>
 
             {!arrived&&(
-              <p className="easy-section-copy" style={{marginTop:12}}>Repair Finished / Rolling becomes available after you tap Tech Has Arrived. Receipt upload is optional.</p>
+              <p className="easy-section-copy" style={{marginTop:12}}>Repair Finished / Rolling becomes available after you tap Tech Has Arrived. You can upload a receipt here before or after Rolling, until the breakdown is closed. The BILL app receipt upload is still required.</p>
             )}
 
-            {message&&<div className="easy-notice" style={{marginTop:16}}>{message}</div>}
+            {rolling&&<div style={{display:'grid',gap:10,marginTop:14,padding:14,border:'1px solid #a8c7b6',borderRadius:10,background:'#eff9f2'}}>
+              <strong style={{color:'#24563a'}}>You're marked Rolling.</strong>
+              <span style={{fontSize:13,color:'#334b3e'}}>If you have a receipt, upload it here before the office closes the breakdown. Upload it separately in the BILL app as required.</span>
+              <button type="button" className="easy-button" disabled={busy!==''} onClick={onReportAnother}>Report Another Breakdown</button>
+            </div>}
+            {message&&<div className="easy-notice" role="status" aria-live="polite" style={{marginTop:16,border:message.startsWith('Receipt NOT uploaded:')?'2px solid #b83e2e':undefined}}>{message}</div>}
           </div>
         </section>
       </div>
