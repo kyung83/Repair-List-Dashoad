@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:workers';
+import { env, waitUntil } from 'cloudflare:workers';
 import { getDriverBreakdownFollowup } from '@/lib/breakdown-driver-followup';
 import {
   readOutsideWorkInvoice,
@@ -151,19 +151,23 @@ export async function uploadAndReadDriverBreakdownReceipt(breakdownId:number,tok
 
   await env.DB.prepare(`UPDATE roadside_breakdown_receipts SET ai_status='reading',updated_at=CURRENT_TIMESTAMP WHERE id=?`).bind(receipt.id).run();
 
-  try{
-    const ai=(env as unknown as {AI?:AiBinding}).AI;
-    const result=await readOutsideWorkInvoice(ai,env.DB,files);
-    await saveReading(receipt.id,result.model,result.reading);
-  }catch(error){
-    const aiError=error instanceof Error?error.message:String(error);
-    console.warn(JSON.stringify({event:'breakdown_receipt_server_ai_read_failed',breakdownId,error:aiError}));
-    await env.DB.prepare(`
-      UPDATE roadside_breakdown_receipts
-      SET ai_status='failed',ai_error=?,review_status='pending',updated_at=CURRENT_TIMESTAMP
-      WHERE id=?
-    `).bind(aiError.slice(0,1000),receipt.id).run();
-  }
+  // Receipt storage is the success condition. AI reading is a separate office-side
+  // enhancement and must not keep a driver waiting on a phone's upload connection.
+  waitUntil((async()=>{
+    try{
+      const ai=(env as unknown as {AI?:AiBinding}).AI;
+      const result=await readOutsideWorkInvoice(ai,env.DB,files);
+      await saveReading(receipt.id,result.model,result.reading);
+    }catch(error){
+      const aiError=error instanceof Error?error.message:String(error);
+      console.warn(JSON.stringify({event:'breakdown_receipt_server_ai_read_failed',breakdownId,error:aiError}));
+      await env.DB.prepare(`
+        UPDATE roadside_breakdown_receipts
+        SET ai_status='failed',ai_error=?,review_status='pending',updated_at=CURRENT_TIMESTAMP
+        WHERE id=?
+      `).bind(aiError.slice(0,1000),receipt.id).run();
+    }
+  })());
 
   return getDriverBreakdownFollowup(breakdownId,token);
 }
