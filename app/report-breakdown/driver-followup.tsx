@@ -215,7 +215,7 @@ export default function DriverFollowup({breakdownId,token,onReportAnother}:Props
       if(!response.ok||!payload.breakdown)throw new Error(payload.error||'Receipt could not be uploaded.');
       setState(payload.breakdown);
       if(!payload.breakdown.receipt.uploaded)throw new Error('The receipt was not confirmed as saved. Please try again.');
-      setMessage('Receipt successfully uploaded to Northern. You must also upload the receipt in the BILL app. These are two separate uploads.');
+      setMessage('Receipt successfully uploaded to Northern. You must also upload it in the BILL app. Failure to do so will result in coaching. These are two separate uploads.');
     }catch(error){
       const reason=error instanceof Error?error.message:'Receipt could not be uploaded.';
       setMessage(`Receipt NOT uploaded: ${reason} If it keeps failing, try one photo at a time or contact dispatch.`);
@@ -292,7 +292,7 @@ export default function DriverFollowup({breakdownId,token,onReportAnother}:Props
                   style={{width:'100%',minHeight:68,padding:'14px',border:'1px solid #c9d4cf',borderRadius:12,background:'#fff',color:'#1b2421',fontSize:16,boxSizing:'border-box'}}
                 />
                 <div role="note" style={{padding:'12px 14px',border:'2px solid #d39b36',borderRadius:10,background:'#fff8e7',color:'#68430b',fontSize:14,lineHeight:1.45}}>
-                  <strong>REQUIRED: UPLOAD THE RECEIPT IN THE BILL APP.</strong> Uploading a receipt here sends it to Northern's breakdown team only. It does not upload it to BILL.
+                  <strong>REQUIRED: ALL RECEIPTS MUST BE UPLOADED IN THE BILL APP. FAILURE TO DO SO WILL RESULT IN COACHING.</strong> Uploading a receipt here sends it to Northern's breakdown team only. It does not upload it to BILL.
                 </div>
                 {busy==='receipt'&&<small role="status" style={{color:'#68746f'}}>Preparing and uploading receipt... Keep this page open until you see confirmation.</small>}
               </div>
