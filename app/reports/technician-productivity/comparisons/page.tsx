@@ -263,20 +263,23 @@ export default function TechnicianPeerComparisons(){
           ["jobs","All Work Order Labor"],
         ] as Array<[View,string]>).map(([name,label])=><button key={name} type="button" style={view===name?button:light} onClick={()=>changeTab(name)} aria-pressed={view===name}>{label}</button>)}
       </nav>
-      {view==="peers"&&<div style={{display:"grid",gap:13}}>
+      {(view==="peers"||view==="exact")&&<div style={{display:"grid",gap:13}}>
         <section style={card}>
           <div style={{padding:15,borderBottom:"1px solid #dce3df",display:"flex",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}>
-            <div><h2 style={sectionHeading}>Compare Technician Hours on the Same Job Type</h2>
-              <Info>Each peer baseline excludes the technician's own jobs. “Small comparison sample” flags job counts too small to confidently compare.</Info></div>
-            <span style={{fontSize:12,color:"#68746f"}}>{comparisons.length} rows</span>
+            <div><h2 style={sectionHeading}>{view==="exact"?"Compare Time on the Same Saved Repair Description":"Compare Technician Hours on the Same Job Type"}</h2>
+              <Info>{view==="exact"
+                ?"Only completed, single-technician, timer-confirmed jobs with the same saved work description AND the same repair type or PM/Annual checklist are matched. Different wording will not be guessed to mean the same task."
+                :"This groups by saved repair type or PM/Annual checklist. Broad categories such as Engine can include different repairs; use Same Repair Description for narrower matches."}
+                {" "}{pairSelected?"The averages shown are for the two selected technicians only.":"Each peer baseline excludes the technician's own jobs."} “Small comparison sample” flags limited evidence.</Info></div>
+            <span style={{fontSize:12,color:"#68746f"}}>{shownComparisons.length} rows</span>
           </div>
-          <TableBox label="Sortable same type technician comparisons">
+          <TableBox label={view==="exact"?"Same saved repair description technician comparison":"Sortable same type technician comparisons"}>
             <table style={{minWidth:1080,width:"100%",borderCollapse:"collapse"}}>
               <thead><tr>{sortColumns.map(col=><th key={col.key} style={th} aria-sort={sort.key===col.key?(sort.desc?"descending":"ascending"):"none"}>
                 <button type="button" style={{border:0,background:"none",fontWeight:850,cursor:"pointer",fontSize:12,color:"#30463f",padding:0}} onClick={()=>setSort(old=>({key:col.key,desc:old.key===col.key?!old.desc:col.key!=="jobType"}))}>
                   {col.label} <span aria-hidden="true">{sort.key===col.key?(sort.desc?"↓":"↑"):"↕"}</span>
                 </button></th>)}<th style={th}>Comparison sample</th></tr></thead>
-              <tbody>{comparisons.map(row=><tr key={row.categoryKey+"-"+row.technicianId}>
+              <tbody>{shownComparisons.map(row=><tr key={row.categoryKey+"-"+row.technicianId}>
                 <td style={td}><strong>{row.jobType}</strong><small style={{display:"block",color:"#68746f"}}>{row.scope}</small></td>
                 <td style={td}>{row.technician}</td><td style={td}>{row.jobCount}</td>
                 <td style={{...td,fontWeight:850}}>{fmtHours(row.averageHours)}</td>
@@ -290,12 +293,16 @@ export default function TechnicianPeerComparisons(){
                   <small style={{display:"block",color:row.sample==="Small comparison sample"?"#a16207":"#68746f"}}>{row.sample}</small>
                 </td>
               </tr>)}
-              {!comparisons.length&&<tr><td colSpan={8} style={{padding:22,color:"#68746f"}}>No two technicians have comparable completed jobs of the same type for these filters. Try Last 90 days or view All Work Order Labor to see why jobs were excluded.</td></tr>}
+              {!shownComparisons.length&&<tr><td colSpan={8} style={{padding:22,color:"#68746f"}}>
+                {view==="exact"
+                  ?"No completed solo repairs with matching saved descriptions were found across technicians. Try a longer date range, or use Same Job Types for broader category comparisons."
+                  :"No two technicians have comparable completed jobs of the same type for these filters. Try Last 90 days or view All Work Order Labor to see why jobs were excluded."}
+              </td></tr>}
               </tbody>
             </table>
           </TableBox>
         </section>
-        <section style={card}>
+        {view==="peers"&&<section style={card}>
           <div style={{padding:15,borderBottom:"1px solid #dce3df"}}>
             <h2 style={sectionHeading}>Recorded Job Types & Coverage</h2>
             <Info>These counts include all direct labor in the selected period, even jobs that cannot be used for a fair peer comparison.</Info>
@@ -312,7 +319,7 @@ export default function TechnicianPeerComparisons(){
               {!categories.length&&<tr><td colSpan={7} style={{padding:20}}>No repair-type entries for these dates.</td></tr>}</tbody>
             </table>
           </TableBox>
-        </section>
+        </section>}
       </div>}
       {view==="shared"&&<section style={card}>
         <div style={{padding:15,display:"flex",justifyContent:"space-between",gap:11,alignItems:"center",flexWrap:"wrap",borderBottom:"1px solid #dce3df"}}>
