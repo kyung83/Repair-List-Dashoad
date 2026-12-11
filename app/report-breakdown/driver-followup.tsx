@@ -228,7 +228,7 @@ export default function DriverFollowup({breakdownId,token,onReportAnother}:Props
       if(!response.ok||!payload.breakdown)throw new Error(payload.error||'Receipt could not be uploaded.');
       setState(payload.breakdown);
       if(!payload.breakdown.receipt.uploaded)throw new Error('The receipt was not confirmed as saved. Please try again.');
-      setMessage('Receipt successfully uploaded to Northern. You must also upload it in the BILL app. Failure to do so will result in coaching. These are two separate uploads.');
+      setMessage('Receipt picture received by Northern. The photo is available to the breakdown office. You must also upload it in the BILL app. Failure to do so will result in coaching.');
     }catch(error){
       const reason=error instanceof Error?error.message:'Receipt could not be uploaded.';
       setMessage(`Receipt NOT uploaded: ${reason} If it keeps failing, try one photo at a time or contact dispatch.`);
