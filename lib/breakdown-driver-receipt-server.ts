@@ -119,19 +119,23 @@ export async function uploadAndReadDriverBreakdownReceipt(breakdownId:number,tok
   await env.DB.prepare(`
     INSERT INTO roadside_breakdown_receipts(breakdown_id,repair_id,ai_status,review_status,updated_at)
     VALUES(?,?,'uploaded','pending',CURRENT_TIMESTAMP)
-    ON CONFLICT(breakdown_id) DO UPDATE SET
-      repair_id=excluded.repair_id,
-      ai_status='uploaded',ai_model='',ai_vendor='',ai_invoice_number='',ai_invoice_date='',ai_unit='',ai_mileage='',
-      ai_total_amount='',ai_service_summary='',ai_costs_json='{}',ai_uncertain_json='[]',ai_error='',
-      review_status='pending',reviewed_vendor='',reviewed_invoice_number='',reviewed_invoice_date='',reviewed_total_amount='',
-      reviewed_service_summary='',reviewed_at=NULL,reviewed_by_user_id=NULL,updated_at=CURRENT_TIMESTAMP
+    ON CONFLICT(breakdown_id) DO NOTHING
   `).bind(breakdownId,row.repair_id).run();
 
   const receipt=await receiptForBreakdown(breakdownId);
   if(!receipt)throw new Error('Receipt record could not be created.');
 
-  // The driver page normally sends a resized JPEG. Keep the larger original as a fallback when a phone cannot resize it.
+  // Preserve any existing receipt and its review data if the replacement fails.
+  // The driver page normally sends a resized JPEG, but also supports phone originals.
   await replaceReceiptPages(receipt.id,breakdownId,files);
+  await env.DB.prepare(`
+    UPDATE roadside_breakdown_receipts
+    SET repair_id=?,ai_status='uploaded',ai_model='',ai_vendor='',ai_invoice_number='',ai_invoice_date='',ai_unit='',ai_mileage='',
+        ai_total_amount='',ai_service_summary='',ai_costs_json='{}',ai_uncertain_json='[]',ai_error='',
+        review_status='pending',reviewed_vendor='',reviewed_invoice_number='',reviewed_invoice_date='',reviewed_total_amount='',
+        reviewed_service_summary='',reviewed_at=NULL,reviewed_by_user_id=NULL,updated_at=CURRENT_TIMESTAMP
+    WHERE id=?
+  `).bind(row.repair_id,receipt.id).run();
 
   const aiReadable=files.every(file=>{
     const type=String(file.type||'').toLowerCase();
