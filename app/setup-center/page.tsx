@@ -52,6 +52,7 @@ const groups:SetupGroup[]=[
       {label:"Device Assignments",href:"/admin/geotab-review/assignments",description:"Review Geotab device-to-unit assignments.",adminOnly:true},
       {label:"Identity & Mileage",href:"/admin/geotab-review",description:"Resolve unit identity and mileage issues.",adminOnly:true},
       {label:"Geotab Connection",href:"/admin/geotab-review/connection",description:"Geotab credentials and connection state.",adminOnly:true},
+      {label:"Geotab Refresh Settings",href:"/admin/geotab-refresh",description:"Change GPS/yard/customer-location refresh timing and view history.",adminOnly:true},
     ],
   },
   {
