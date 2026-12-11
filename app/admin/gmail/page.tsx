@@ -151,6 +151,15 @@ export default function GmailConnectionPage() {
           <div style={detail}><span>Status</span><strong>{connected ? 'Connected' : status?.configured ? 'OAuth client ready' : 'Needs Google OAuth client'}</strong></div>
           {testingRecipient && <div style={testBadge}>TEST RECIPIENT ACTIVE</div>}
           {connected && <><div style={detail}><span>Google account</span><strong>{status?.connectedEmail}</strong></div><div style={detail}><span>Connected</span><strong>{when(status?.connectedAt || '')}</strong></div></>}
+          {Boolean(status?.accountHistory?.length) && <details style={{borderTop:'1px solid #e2ebe5',paddingTop:10}}>
+            <summary style={{cursor:'pointer',fontSize:12,fontWeight:800,color:'#496153'}}>Google account change history</summary>
+            <div style={{display:'grid',gap:8,marginTop:10}}>
+              {status?.accountHistory?.map(entry=><div key={entry.id} style={{fontSize:11,borderBottom:'1px solid #edf2ee',paddingBottom:8}}>
+                <strong>{entry.previousEmail||'First connection'} → {entry.newEmail}</strong>
+                <div style={{color:'#64766e',marginTop:4}}>{entry.changedBy} · {when(entry.changedAt)}</div>
+              </div>)}
+            </div>
+          </details>}
         </div>
 
         <div style={formCard}>
