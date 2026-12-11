@@ -207,7 +207,7 @@ export default function SetupCenterPage(){
   </main>;
 }
 
-const page={minHeight:"100vh",background:"#f4f6f4",padding:"38px 34px 100px",color:"#1b2421"} as const;
+const page={minHeight:"100vh",background:"#f4f6f4",padding:"clamp(16px,3vw,38px) clamp(16px,3vw,34px) 100px",color:"#1b2421"} as const;
 const header={display:"flex",justifyContent:"space-between",alignItems:"flex-end",gap:18,flexWrap:"wrap" as const} as const;
 const eyebrow={margin:0,color:"#2f6f60",fontSize:11,fontWeight:950,letterSpacing:".14em"} as const;
 const h1={margin:"7px 0 5px",fontSize:34,color:"#173f37"} as const;
@@ -215,7 +215,7 @@ const subtitle={margin:0,maxWidth:760,color:"#68746f",fontSize:13,lineHeight:1.5
 const rolePill={padding:"7px 11px",borderRadius:999,background:"#e7efeb",color:"#2f6f60",fontSize:11,fontWeight:900,textTransform:"uppercase" as const,letterSpacing:".05em"} as const;
 const notice={marginTop:16,padding:12,border:"1px solid #efc16c",borderRadius:9,background:"#fff8e6",fontWeight:750} as const;
 const loading={marginTop:18,padding:22,border:"1px solid #d7ded9",borderRadius:12,background:"white",color:"#68746f"} as const;
-const grid={marginTop:20,display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(330px,1fr))",gap:16,alignItems:"start"} as const;
+const grid={marginTop:20,display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,320px),1fr))",gap:16,alignItems:"start"} as const;
 const card={background:"white",border:"1px solid #d7ded9",borderRadius:13,padding:18,boxShadow:"0 5px 22px rgba(19,37,55,.05)",display:"grid",gap:14} as const;
 const title={margin:0,fontSize:20,color:"#173f37"} as const;
 const description={margin:"5px 0 0",color:"#68746f",fontSize:12,lineHeight:1.45} as const;
