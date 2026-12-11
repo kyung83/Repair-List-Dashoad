@@ -118,7 +118,7 @@ export default function SetupCenterPage(){
       ...group,
       links:group.links.filter(link=>{
         if(!words.length)return true;
-        const text=[link.label,link.description,link.search||"",group.title,group.description].join(" ").toLocaleLowerCase();
+        const text=[link.label,link.description,link.search||""].join(" ").toLocaleLowerCase();
         return words.every(word=>text.includes(word));
       }),
     })).filter(group=>group.links.length>0);
