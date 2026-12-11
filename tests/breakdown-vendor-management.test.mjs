@@ -272,7 +272,7 @@ test('Setup Home places vendor management under Breakdown and Operations without
   for (const role of ['manager','admin']) {
     let cursor = 0;
     const page = compile('app/setup-center/page.tsx', {
-      react: { useEffect() {}, useMemo: (fn) => fn(), useState: () => [cursor++ === 0 ? { role, displayName: 'Test' } : '', () => {}] },
+      react: { useEffect() {}, useMemo: (fn) => fn(), useState: (initial) => [cursor++ === 0 ? { role, displayName: 'Test' } : initial, () => {}] },
       'react/jsx-runtime': { jsx, jsxs: jsx },
     });
     const tree = page.default();
