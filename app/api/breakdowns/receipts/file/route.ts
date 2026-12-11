@@ -21,6 +21,7 @@ export async function GET(request:Request){
   object.writeHttpMetadata(headers);
   headers.set('content-type',metadata.content_type||headers.get('content-type')||'application/octet-stream');
   headers.set('content-disposition',`inline; filename="${metadata.file_name.replace(/["\r\n]/g,'')}"`);
-  headers.set('cache-control','private, max-age=300');
+  // Receipt pages can be replaced while the office is reviewing them.
+  headers.set('cache-control','private, no-store');
   return new Response(object.body,{headers});
 }
