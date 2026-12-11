@@ -41,7 +41,7 @@ const groups:SetupGroup[]=[
       {label:"Breakdown Setup",href:"/breakdowns/setup",description:"Breakdown categories, subcategories and form requirements.",search:"roadside driver tires accident"},
       {label:"Breakdown Vendors",href:"/breakdown-vendors",description:"View, add, edit, archive, and manage roadside vendors."},
       {label:"Yard Check API",href:"/admin/yard-check-api",description:"Manage Yard Check integration keys and access.",adminOnly:true,search:"google sheet yard location api"},
-      {label:"Breakdown Email",href:"/admin/gmail",description:"Breakdown Gmail delivery and connection.",adminOnly:true,search:"alert notification recipient"},
+      {label:"Breakdown Email",href:"/admin/gmail",description:"Change the sending Google account, breakdown recipient and Gmail connection.",adminOnly:true,search:"google gmail account sender mailbox switch replace login alert notification recipient"},
       {label:"Breakdown Texting",href:"/admin/twilio",description:"Manage SMS contacts, coverage schedules, and Twilio.",adminOnly:true,search:"texts reminders phone alert notification on call vacation"},
     ],
   },
