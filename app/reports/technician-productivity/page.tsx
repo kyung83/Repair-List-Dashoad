@@ -109,7 +109,7 @@ export default function TechnicianProductivityPage(){
       <div>
         <p style={{fontSize:11,letterSpacing:".13em",fontWeight:900,color:"#e96a16",margin:0}}>NORTHERN LOGISTICS · REPORTS</p>
         <h1 style={{fontSize:"clamp(24px,2.4vw,32px)",margin:"5px 0 7px"}}>Technician Productivity</h1>
-        <p style={{fontSize:13,color:"#617587",margin:0}}>Percent of logged labor time spent on direct repairs versus indirect shop work.</p>
+        <p style={{fontSize:13,color:"#617587",margin:0}}>Percent of logged labor time spent on direct repairs versus indirect shop work. Compare Same Jobs shows average time per completed repair by technician.</p>
       </div>
       <div className="tech-prod-no-print" style={{display:"flex",flexWrap:"wrap",gap:8}}>
         <a style={{...light,textDecoration:"none"}} href="/reports">← Fleet Reports</a>
@@ -202,9 +202,12 @@ export default function TechnicianProductivityPage(){
                 <td style={td}>{hours(t.directHours)}</td><td style={td}>{hours(t.indirectHours)}</td>
                 <td style={{...td,fontWeight:800}}>{hours(t.totalHours)}</td>
                 <td style={td}>{t.repairCount}</td><td style={td}>{t.loggedDays}</td><td style={td}>{hours(t.noTimerHours)}</td>
-                <td style={td}><button type="button" className="tech-prod-no-print" style={{...light,padding:"7px 11px"}}
-                  disabled={loading} onClick={()=>void fetchReport(applied,selected?.id===t.id?undefined:t.id)}>
-                  {selected?.id===t.id?"Close":"View days"}</button></td>
+                <td style={td}><div className="tech-prod-no-print" style={{display:"flex",alignItems:"center",gap:7}}>
+                  <button type="button" style={{...light,padding:"7px 11px"}} disabled={loading}
+                    onClick={()=>void fetchReport(applied,selected?.id===t.id?undefined:t.id)}>
+                    {selected?.id===t.id?"Close":"View days"}</button>
+                  <a href={"/reports/technician-productivity/comparisons?techA="+t.id} style={{...action,padding:"7px 11px",textDecoration:"none",whiteSpace:"nowrap"}}>Compare job times</a>
+                </div></td>
               </tr>)}
             </tbody>
           </table>
