@@ -206,7 +206,7 @@ export default function TechnicianProductivityPage(){
                   <button type="button" style={{...light,padding:"7px 11px"}} disabled={loading}
                     onClick={()=>void fetchReport(applied,selected?.id===t.id?undefined:t.id)}>
                     {selected?.id===t.id?"Close":"View days"}</button>
-                  <a href={"/reports/technician-productivity/comparisons?techA="+t.id} style={{...action,padding:"7px 11px",textDecoration:"none",whiteSpace:"nowrap"}}>Compare job times</a>
+                  <a href={"/reports/technician-productivity/comparisons?techA="+t.id+"&start="+applied.start+"&end="+applied.end} style={{...action,padding:"7px 11px",textDecoration:"none",whiteSpace:"nowrap"}}>Compare job times</a>
                 </div></td>
               </tr>)}
             </tbody>
