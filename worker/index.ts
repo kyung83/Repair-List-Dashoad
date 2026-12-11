@@ -8,6 +8,7 @@ import { checkBreakdownRolling } from '../lib/breakdown-rolling-review';
 import { syncGeotabDvir } from '../lib/geotab';
 import { syncGeotabFleetMaster } from '../lib/geotab-fleet';
 import { syncGeotabGpsFeed, syncGeotabLocationMirror } from '../lib/geotab-gps-feed';
+import { syncGeotabOutsideYardLocations } from '../lib/geotab-outside-yard-location';
 import { recoverStaleGeotabGps } from '../lib/geotab-gps-stale-recovery';
 import { processDueMaintenanceShiftSummaries } from '../lib/maintenance-shift-summary';
 
@@ -316,6 +317,14 @@ const worker = {
         console.log(JSON.stringify({ event:'breakdown_rolling_review_schedule', ...result }));
       } catch (error) {
         console.error(JSON.stringify({ event:'breakdown_rolling_review_schedule_failed', error:String(error) }));
+      }
+      try {
+        // The location cache uses last-known GPS and is updated in bounded
+        // batches; do not touch Geotab yard assignments or vehicle positions.
+        const result=await syncGeotabOutsideYardLocations(env);
+        console.log(JSON.stringify({event:'geotab_outside_yard_location_cache',...result}));
+      } catch (error) {
+        console.warn(JSON.stringify({event:'geotab_outside_yard_location_cache_failed',error:String(error)}));
       }
       return;
     }
