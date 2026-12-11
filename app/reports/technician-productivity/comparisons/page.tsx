@@ -79,10 +79,15 @@ export default function TechnicianPeerComparisons(){
     }catch(reason){setError(reason instanceof Error?reason.message:"Unable to load this report.");}
     finally{setLoading(false);}
   }
-  useEffect(()=>{void load(initial);},[]);
   useEffect(()=>{
-    const id=new URL(window.location.href).searchParams.get("techA");
+    const params=new URL(window.location.href).searchParams;
+    const id=params.get("techA");
     if(id&&/^\d+$/.test(id))setTechA(id);
+    const start=params.get("start"),end=params.get("end");
+    if(start&&end&&/^\d{4}-\d{2}-\d{2}$/.test(start)&&/^\d{4}-\d{2}-\d{2}$/.test(end)){
+      const next={start,end};
+      setDraft(next);setPreset("custom");void load(next);
+    }else void load(initial);
   },[]);
   function setPeriod(name:string){setPreset(name);const next=rangeFor(name);setDraft(next);void load(next);}
   function submit(event:FormEvent){event.preventDefault();void load(draft);}
