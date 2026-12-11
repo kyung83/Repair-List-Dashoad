@@ -318,14 +318,6 @@ const worker = {
       } catch (error) {
         console.error(JSON.stringify({ event:'breakdown_rolling_review_schedule_failed', error:String(error) }));
       }
-      try {
-        // The location cache uses last-known GPS and is updated in bounded
-        // batches; do not touch Geotab yard assignments or vehicle positions.
-        const result=await syncGeotabOutsideYardLocations(env);
-        console.log(JSON.stringify({event:'geotab_outside_yard_location_cache',...result}));
-      } catch (error) {
-        console.warn(JSON.stringify({event:'geotab_outside_yard_location_cache_failed',error:String(error)}));
-      }
       return;
     }
 
@@ -379,6 +371,16 @@ const worker = {
         mirror = await syncGeotabLocationMirror(env.DB);
       } catch (error) {
         console.error(JSON.stringify({ event: 'geotab_location_mirror_failed', error: String(error) }));
+      }
+
+      try {
+        // Resolve customer zones and city/state from the GPS just refreshed
+        // above. This runs on the same two-hour cadence, not every 30 minutes.
+        // Never alter Geotab yard assignments or vehicle positions.
+        const result=await syncGeotabOutsideYardLocations(env);
+        console.log(JSON.stringify({event:'geotab_outside_yard_location_cache',...result}));
+      } catch (error) {
+        console.warn(JSON.stringify({event:'geotab_outside_yard_location_cache_failed',error:String(error)}));
       }
 
       try {
