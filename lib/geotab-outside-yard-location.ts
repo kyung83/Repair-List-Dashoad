@@ -43,6 +43,9 @@ export async function syncGeotabOutsideYardLocations(env:Env){
       CASE WHEN EXISTS(
         SELECT 1 FROM repairs r WHERE r.equipment_id=s.equipment_id
           AND LOWER(COALESCE(r.status,'')) NOT LIKE 'completed%'
+      ) OR EXISTS(
+        SELECT 1 FROM dvir_defects defect
+        WHERE defect.asset_unit=e.unit AND defect.repaired=0 AND COALESCE(defect.local_repaired,0)=0
       ) THEN 0 ELSE 1 END,
       COALESCE(s.outside_location_checked_at,'') ASC,
       s.gps_observed_at DESC
