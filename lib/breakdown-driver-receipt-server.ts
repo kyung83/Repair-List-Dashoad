@@ -1,15 +1,7 @@
-import { env, waitUntil } from 'cloudflare:workers';
+import { env } from 'cloudflare:workers';
 import { getDriverBreakdownFollowup } from '@/lib/breakdown-driver-followup';
-import {
-  readOutsideWorkInvoice,
-  OUTSIDE_WORK_MAX_IMAGES,
-  OUTSIDE_WORK_MAX_IMAGE_BYTES,
-  OUTSIDE_WORK_MAX_TOTAL_IMAGE_BYTES,
-  OUTSIDE_WORK_SAFE_IMAGE_TYPES,
-  type OutsideWorkReading,
-} from '@/lib/outside-work-ai-reader';
 
-type AiBinding={run:(model:string,input:unknown,options?:unknown)=>Promise<unknown>};
+const RECEIPT_MAX_PAGES=3;
 type DriverAccessRow={
   id:number;
   repair_id:number;
@@ -90,23 +82,14 @@ async function replaceReceiptPages(receiptId:number,breakdownId:number,files:Fil
   }
 }
 
-async function saveReading(receiptId:number,model:string,reading:OutsideWorkReading){
-  await env.DB.prepare(`
-    UPDATE roadside_breakdown_receipts
-    SET ai_status='read',ai_model=?,ai_vendor=?,ai_invoice_number=?,ai_invoice_date=?,ai_unit=?,ai_mileage=?,
-        ai_total_amount=?,ai_service_summary=?,ai_costs_json=?,ai_uncertain_json=?,ai_error='',review_status='pending',updated_at=CURRENT_TIMESTAMP
-    WHERE id=?
-  `).bind(
-    model,reading.vendor,reading.invoiceNumber,reading.invoiceDate,reading.unit,reading.mileage,
-    reading.totalAmount,reading.serviceSummary,JSON.stringify(reading.costs),JSON.stringify(reading.uncertain),receiptId,
-  ).run();
-}
+// Keep the existing API function name for compatibility. It now only saves
+// receipt photos for the office. OCR/AI processing is intentionally disabled.
 
 export async function uploadAndReadDriverBreakdownReceipt(breakdownId:number,token:string,files:File[]){
   const row=await verifiedDriverRow(breakdownId,token);
   if(row.stage>=5||row.status==='not_breakdown')throw new Error('This breakdown is already closed.');
   if(!files.length)throw new Error('Choose a receipt image first.');
-  if(files.length>OUTSIDE_WORK_MAX_IMAGES)throw new Error(`Upload up to ${OUTSIDE_WORK_MAX_IMAGES} receipt pages.`);
+  if(files.length>RECEIPT_MAX_PAGES)throw new Error(`Upload up to ${RECEIPT_MAX_PAGES} receipt photos.`);
 
   const totalBytes=files.reduce((sum,file)=>sum+file.size,0);
   if(totalBytes>RECEIPT_UPLOAD_MAX_TOTAL_BYTES)throw new Error('Receipt images are still too large to upload. Try one receipt photo at a time.');
@@ -137,41 +120,13 @@ export async function uploadAndReadDriverBreakdownReceipt(breakdownId:number,tok
     WHERE id=?
   `).bind(row.repair_id,receipt.id).run();
 
-  const aiReadable=files.every(file=>{
-    const type=String(file.type||'').toLowerCase();
-    return OUTSIDE_WORK_SAFE_IMAGE_TYPES.has(type)&&file.size>0&&file.size<=OUTSIDE_WORK_MAX_IMAGE_BYTES;
-  })&&totalBytes<=OUTSIDE_WORK_MAX_TOTAL_IMAGE_BYTES;
-
-  if(!aiReadable){
-    await env.DB.prepare(`
-      UPDATE roadside_breakdown_receipts
-      SET ai_status='manual_review',
-          ai_error='Receipt uploaded successfully. This image needs office review because it is not in the AI reader safe format/size.',
-          review_status='pending',updated_at=CURRENT_TIMESTAMP
-      WHERE id=?
-    `).bind(receipt.id).run();
-    return getDriverBreakdownFollowup(breakdownId,token);
-  }
-
-  await env.DB.prepare(`UPDATE roadside_breakdown_receipts SET ai_status='reading',updated_at=CURRENT_TIMESTAMP WHERE id=?`).bind(receipt.id).run();
-
-  // Receipt storage is the success condition. AI reading is a separate office-side
-  // enhancement and must not keep a driver waiting on a phone's upload connection.
-  waitUntil((async()=>{
-    try{
-      const ai=(env as unknown as {AI?:AiBinding}).AI;
-      const result=await readOutsideWorkInvoice(ai,env.DB,files);
-      await saveReading(receipt.id,result.model,result.reading);
-    }catch(error){
-      const aiError=error instanceof Error?error.message:String(error);
-      console.warn(JSON.stringify({event:'breakdown_receipt_server_ai_read_failed',breakdownId,error:aiError}));
-      await env.DB.prepare(`
-        UPDATE roadside_breakdown_receipts
-        SET ai_status='failed',ai_error=?,review_status='pending',updated_at=CURRENT_TIMESTAMP
-        WHERE id=?
-      `).bind(aiError.slice(0,1000),receipt.id).run();
-    }
-  })());
+  // A saved picture is all the office needs. Do not run OCR or AI.
+  // The review screen displays stored images directly.
+  await env.DB.prepare(`
+    UPDATE roadside_breakdown_receipts
+    SET ai_status='manual_review',ai_error='',review_status='pending',updated_at=CURRENT_TIMESTAMP
+    WHERE id=?
+  `).bind(receipt.id).run();
 
   return getDriverBreakdownFollowup(breakdownId,token);
 }
