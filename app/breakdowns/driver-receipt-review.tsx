@@ -73,7 +73,7 @@ export default function DriverReceiptReview({breakdownId,initialCost,providerNam
 
   const rolling=Boolean(review?.rollingAt);
   useEffect(()=>{
-    if(rolling)return;
+    // Drivers can submit the picture after Rolling. Keep checking until closeout.
     const tick=()=>{if(document.visibilityState==='visible')void load(true);};
     const interval=window.setInterval(tick,10000);
     const refreshWhenVisible=()=>{if(document.visibilityState==='visible')void load(true);};
@@ -82,7 +82,7 @@ export default function DriverReceiptReview({breakdownId,initialCost,providerNam
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange',refreshWhenVisible);
     };
-  },[load,rolling]);
+  },[load]);
 
   function setField(field:keyof Draft,value:string){setDraft(current=>({...current,[field]:value}));}
 
@@ -126,17 +126,17 @@ export default function DriverReceiptReview({breakdownId,initialCost,providerNam
 
     {!rolling&&<RollingReviewPanel key={breakdownId+':'+(review.rollingReview?.candidateAt??'manual')} breakdownId={breakdownId} reportedAt={review.reportedAt} evidence={review.rollingReview} busy={busy} onBusy={setBusy} onReviewed={()=>{void load(true);onRollingReviewed?.();}}/>}
 
-    {receipt?<details style={{border:'1px solid #d9e1e8',borderRadius:10,background:'#fff',padding:11}}>
-      <summary style={{cursor:'pointer',fontWeight:900,color:'#263b4e'}}>Receipt uploaded — review details</summary>
+    {receipt?<section style={{border:'2px solid #9dcbb0',borderRadius:10,background:'#f5fcf7',padding:12}}>
+      <div style={{fontWeight:900,color:'#1f5d40'}}>✓ Receipt picture received ({receipt.pages.length})</div>
+      <p style={{fontSize:12,color:'#4c6257',margin:'6px 0 0'}}>The driver's original receipt photo is saved. Select a picture to open it full size.</p>
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(110px,170px))',gap:8,marginTop:10}}>{receipt.pages.map(page=><a key={page.pageOrder} href={page.url} target="_blank" rel="noreferrer" style={{display:'block',border:'1px solid #d9e1e8',borderRadius:8,overflow:'hidden'}}><img src={page.url} alt={page.fileName} style={{display:'block',width:'100%',height:120,objectFit:'cover'}}/></a>)}</div>
-      {receipt.aiStatus==='failed'?<div style={warning}>Receipt saved, but automatic reading failed. Check the image manually. {receipt.aiError}</div>:null}
-      {receipt.uncertain.length?<div style={warning}><strong>Check:</strong> {receipt.uncertain.join(' · ')}</div>:null}
+      <details style={{marginTop:12}}><summary style={{cursor:'pointer',fontWeight:800,fontSize:12,color:'#496252'}}>Optional receipt details</summary>
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(170px,1fr))',gap:9,marginTop:10}}>
         <label style={label}>Vendor<input style={input} value={draft.vendor} onChange={event=>setField('vendor',event.target.value.slice(0,180))}/></label>
         <label style={label}>Invoice #<input style={input} value={draft.invoiceNumber} onChange={event=>setField('invoiceNumber',event.target.value.slice(0,100))}/></label>
         <label style={label}>Invoice Date<input style={input} type="date" value={draft.invoiceDate} onChange={event=>setField('invoiceDate',event.target.value)}/></label>
-      </div>
-    </details>:<div style={{padding:10,border:receiptRecordWithoutImage?'1px solid #efc16c':'1px dashed #c9d4cf',borderRadius:9,background:receiptRecordWithoutImage?'#fff8e8':'transparent',color:receiptRecordWithoutImage?'#765218':'#68746f',fontSize:12}}>{receiptRecordWithoutImage?'A receipt upload was started, but no saved receipt image is attached to this breakdown. The driver should upload it again.':'No receipt uploaded. Receipt is optional and does not block closeout.'}</div>}
+      </div></details>
+    </section>:<div style={{padding:10,border:receiptRecordWithoutImage?'1px solid #efc16c':'1px dashed #c9d4cf',borderRadius:9,background:receiptRecordWithoutImage?'#fff8e8':'transparent',color:receiptRecordWithoutImage?'#765218':'#68746f',fontSize:12}}>{receiptRecordWithoutImage?'A receipt upload was started, but no saved receipt image is attached to this breakdown. The driver should upload it again.':'No receipt uploaded. Receipt is optional and does not block closeout.'}</div>}
 
     <section style={{padding:14,border:'2px solid #f2a35f',borderRadius:11,background:'#fff9f3'}}>
       <div style={{display:'grid',gridTemplateColumns:'minmax(180px,.55fr) minmax(260px,1.45fr)',gap:12,alignItems:'start'}} className="breakdown-closeout-fields">
