@@ -9,6 +9,8 @@ import { syncGeotabDvir } from '../lib/geotab';
 import { syncGeotabFleetMaster } from '../lib/geotab-fleet';
 import { syncGeotabGpsFeed, syncGeotabLocationMirror } from '../lib/geotab-gps-feed';
 import { syncGeotabOutsideYardLocations } from '../lib/geotab-outside-yard-location';
+import { getGeotabGpsRefreshMinutes } from '../lib/geotab-refresh-preferences';
+import { geotabRefreshDue } from '../lib/geotab-refresh-schedule.js';
 import { recoverStaleGeotabGps } from '../lib/geotab-gps-stale-recovery';
 import { processDueMaintenanceShiftSummaries } from '../lib/maintenance-shift-summary';
 
@@ -288,6 +290,31 @@ async function restrictDispatchRepairBoard(request: Request, env: Env, response:
   }
 }
 
+async function geotabLocationRefreshDue(env:Env,cron:string,scheduledTime:number){
+  let minutes=120;
+  try{minutes=await getGeotabGpsRefreshMinutes(env.DB);}
+  catch(error){
+    console.warn(JSON.stringify({event:'geotab_refresh_setting_read_failed_default_two_hours',error:String(error)}));
+  }
+  return geotabRefreshDue(cron,scheduledTime,minutes);
+}
+
+async function runScheduledGeotabLocations(env:Env,scheduledTime:number){
+  let feed:unknown=null,recovery:unknown=null,mirror:unknown=null,outsideLocations:unknown=null;
+  try{feed=await syncGeotabGpsFeed(env);}
+  catch(error){console.error(JSON.stringify({event:'geotab_gps_feed_schedule_failed',error:String(error)}));}
+  try{
+    const hour=new Date(scheduledTime).getUTCHours();
+    const trailerBucket=(Math.floor(hour/2)%2) as 0|1;
+    recovery=await recoverStaleGeotabGps(env,{trailerBucket});
+  }catch(error){console.error(JSON.stringify({event:'geotab_targeted_gps_recovery_failed',error:String(error)}));}
+  try{mirror=await syncGeotabLocationMirror(env.DB);}
+  catch(error){console.error(JSON.stringify({event:'geotab_location_mirror_failed',error:String(error)}));}
+  try{outsideLocations=await syncGeotabOutsideYardLocations(env);}
+  catch(error){console.warn(JSON.stringify({event:'geotab_outside_yard_location_cache_failed',error:String(error)}));}
+  console.log(JSON.stringify({event:'geotab_location_sync',feed,recovery,mirror,outsideLocations}));
+}
+
 const worker = {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
@@ -318,6 +345,9 @@ const worker = {
       } catch (error) {
         console.error(JSON.stringify({ event:'breakdown_rolling_review_schedule_failed', error:String(error) }));
       }
+      if(await geotabLocationRefreshDue(env,controller.cron,controller.scheduledTime)){
+        await runScheduledGeotabLocations(env,controller.scheduledTime);
+      }
       return;
     }
 
@@ -347,41 +377,13 @@ const worker = {
     }
 
     if (controller.cron === '0 */2 * * *') {
-      let feed: unknown = null;
-      let recovery: unknown = null;
-      let mirror: unknown = null;
-      let fleet: unknown = null;
-      let dvir: unknown = null;
-
-      try {
-        feed = await syncGeotabGpsFeed(env);
-      } catch (error) {
-        console.error(JSON.stringify({ event: 'geotab_gps_feed_schedule_failed', error: String(error) }));
+      // Fleet master, DVIR, and tuneup schedules remain fixed at two hours.
+      // Only GPS/yard/address calls follow the administrator's configurable interval.
+      if(await geotabLocationRefreshDue(env,controller.cron,controller.scheduledTime)){
+        await runScheduledGeotabLocations(env,controller.scheduledTime);
       }
-
-      try {
-        const hour = new Date(controller.scheduledTime).getUTCHours();
-        const trailerBucket = (Math.floor(hour / 2) % 2) as 0 | 1;
-        recovery = await recoverStaleGeotabGps(env, { trailerBucket });
-      } catch (error) {
-        console.error(JSON.stringify({ event: 'geotab_targeted_gps_recovery_failed', error: String(error) }));
-      }
-
-      try {
-        mirror = await syncGeotabLocationMirror(env.DB);
-      } catch (error) {
-        console.error(JSON.stringify({ event: 'geotab_location_mirror_failed', error: String(error) }));
-      }
-
-      try {
-        // Resolve customer zones and city/state from the GPS just refreshed
-        // above. This runs on the same two-hour cadence, not every 30 minutes.
-        // Never alter Geotab yard assignments or vehicle positions.
-        const result=await syncGeotabOutsideYardLocations(env);
-        console.log(JSON.stringify({event:'geotab_outside_yard_location_cache',...result}));
-      } catch (error) {
-        console.warn(JSON.stringify({event:'geotab_outside_yard_location_cache_failed',error:String(error)}));
-      }
+      let fleet:unknown=null;
+      let dvir:unknown=null;
 
       try {
         fleet = await syncGeotabFleetMaster(env);
@@ -396,7 +398,7 @@ const worker = {
         console.error(JSON.stringify({ event: 'geotab_dvir_sync_failed', error: String(error) }));
       }
 
-      console.log(JSON.stringify({ event: 'geotab_two_hour_sync', feed, recovery, mirror, fleet, dvir }));
+      console.log(JSON.stringify({ event: 'geotab_two_hour_fleet_and_dvir_sync', fleet, dvir }));
       try {
         const tuneup=await runTuneupAutomation(env.DB);
         console.log(JSON.stringify({event:'tuneup_automation_schedule',...tuneup}));
