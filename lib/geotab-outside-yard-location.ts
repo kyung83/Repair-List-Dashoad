@@ -87,7 +87,7 @@ export async function syncGeotabOutsideYardLocations(env:Env){
     const statements=batch.map((row,index)=>{
       const address=addresses[index];
       const customerZone=customerZoneFromGeotabAddress(address,customerTypeIds,yardNames,yardIds);
-      const city=geotabText(geotabGet(address,'otherCity','OtherCity','city','City')).trim().slice(0,110);
+      const city=(geotabText(geotabGet(address,'otherCity','OtherCity')).trim() || geotabText(geotabGet(address,'city','City')).trim()).slice(0,110);
       const region=normalizeRegion(geotabGet(address,'state','State','province','Province'),
         geotabText(geotabGet(address,'formattedAddress','FormattedAddress')));
       processed++;
