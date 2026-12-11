@@ -45,7 +45,7 @@ test('Gmail OAuth secrets and refresh token are encrypted before D1 storage', ()
   assert.match(migration, /CREATE TABLE IF NOT EXISTS gmail_oauth_states/);
 });
 
-test('Gmail OAuth flow is admin-only, state-checked, and verifies Jerry mailbox', () => {
+test('Gmail OAuth flow is admin-only, state-checked and verifies Northern Workspace mailbox', () => {
   for (const source of [api, authorize]) assert.match(source, /user\.role !== 'admin'/);
   assert.match(authorize, /createGmailOAuthState/);
   assert.match(callback, /consumeGmailOAuthState/);
@@ -62,7 +62,8 @@ test('breakdown alerts prefer connected Gmail and preserve real Gmail threading'
   assert.match(notifications, /gmailThreadId: thread\?\.gmail_thread_id/);
   assert.match(client, /In-Reply-To/);
   assert.match(client, /References/);
-  assert.match(client, /threadId: input\.gmailThreadId/);
+  assert.match(client, /attempt=await send\(input.gmailThreadId,input.replyToMessageId\)/);
+  assert.match(client, /attempt=await send\(\)/);
   assert.match(migration, /ADD COLUMN gmail_thread_id TEXT/);
 });
 
