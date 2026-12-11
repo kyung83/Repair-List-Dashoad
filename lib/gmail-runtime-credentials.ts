@@ -78,6 +78,18 @@ export async function saveGmailOAuthClient(
   const id = clientId.trim();
   const secret = clientSecret.trim();
   if (!id || !secret) throw new Error('Google OAuth Client ID and Client Secret are required.');
+  // Re-saving the *same* OAuth credentials must never disconnect an existing
+  // mailbox. Encrypted ciphertext changes with each encryption, even when the
+  // plaintext client secret is identical.
+  const existing = await credentialRow(db);
+  if (existing?.client_id === id && existing.client_secret_ciphertext && existing.client_secret_iv) {
+    const previousSecret = await decryptGeotabRuntimeSecret(existing.client_secret_ciphertext, existing.client_secret_iv, env);
+    if (previousSecret === secret) {
+      await db.prepare('UPDATE gmail_runtime_credentials SET updated_at=CURRENT_TIMESTAMP,updated_by_user_id=? WHERE id=1')
+        .bind(updatedByUserId).run();
+      return;
+    }
+  }
   const encrypted = await encryptGeotabRuntimeSecret(secret, env);
   await db.prepare(`
     INSERT INTO gmail_runtime_credentials (
