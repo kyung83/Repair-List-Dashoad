@@ -148,13 +148,36 @@ export async function saveGmailConnection(
   const email = connectedEmail.trim().toLowerCase();
   if (!token || !email) throw new Error('Google did not return a usable Gmail authorization.');
   const encrypted = await encryptGeotabRuntimeSecret(token, env);
-  const result = await db.prepare(`
+  const previous = await credentialRow(db);
+  if (!previous?.client_id) throw new Error('Google OAuth client must be configured before Gmail can be connected.');
+  const statements = [db.prepare(`
     UPDATE gmail_runtime_credentials
     SET refresh_token_ciphertext = ?, refresh_token_iv = ?, connected_email = ?,
         connected_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP, updated_by_user_id = ?
-    WHERE id = 1
-  `).bind(encrypted.ciphertext, encrypted.iv, email, updatedByUserId).run();
-  if (!result.meta.changes) throw new Error('Google OAuth client must be configured before Gmail can be connected.');
+    WHERE id = 1 AND client_id = ?
+  `).bind(encrypted.ciphertext, encrypted.iv, email, updatedByUserId, previous.client_id)];
+  const oldEmail = String(previous.connected_email || '').trim().toLowerCase();
+  if (oldEmail !== email) {
+    statements.push(db.prepare(`
+      INSERT INTO gmail_sender_change_history(previous_email,new_email,changed_by_user_id)
+      VALUES(?,?,?)
+    `).bind(oldEmail,email,updatedByUserId));
+  }
+  const results = await db.batch(statements);
+  if (!results[0]?.meta.changes) throw new Error('Google OAuth client changed during authorization. Please retry.');
+}
+
+export async function getGmailSenderChangeHistory(db: D1Database) {
+  const records = await db.prepare(`
+    SELECT h.id,h.previous_email,h.new_email,h.changed_at,u.display_name AS changed_by
+    FROM gmail_sender_change_history h
+    LEFT JOIN app_users u ON u.id=h.changed_by_user_id
+    ORDER BY h.id DESC LIMIT 10
+  `).all<{id:number;previous_email:string;new_email:string;changed_at:string;changed_by:string|null}>();
+  return records.results.map(row=>({
+    id:Number(row.id),previousEmail:row.previous_email,newEmail:row.new_email,
+    changedAt:row.changed_at,changedBy:row.changed_by||'Administrator',
+  }));
 }
 
 export async function clearGmailConnection(db: D1Database) {
