@@ -16,8 +16,8 @@ const BATCH_SIZE=20;
 
 /**
  * Bounded GPS-to-customer/city display-cache update.
- * Runs at most every 30 minutes via existing scheduled maintenance job and on
- * manager-requested Geotab refresh. NOT called when the Repair Board loads.
+ * Runs with the existing two-hour GPS refresh and on a manager-requested
+ * Geotab refresh. NOT called when the Repair Board loads.
  * Never modifies the Geotab yard, GPS positions, or technician assignments.
  */
 export async function syncGeotabOutsideYardLocations(env:Env){
