@@ -145,7 +145,7 @@ export default function SetupCenterPage(){
             <h2 style={{margin:0,fontSize:18,color:"#173f37"}}>What do you want to change?</h2>
             <p style={{margin:"5px 0 0",fontSize:12,color:"#68746f"}}>Search by a job, a setting, or a part of the system.</p>
           </div>
-          <span style={countPill}>{visibleCount} of {allCount} existing controls</span>
+          <span style={countPill} role="status" aria-live="polite">{visibleCount} of {allCount} existing controls</span>
         </div>
         <div style={searchControls}>
           <div style={{position:"relative",flex:"2 1 290px"}}>
