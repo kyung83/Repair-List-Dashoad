@@ -80,6 +80,8 @@ const groups:SetupGroup[]=[
 export default function SetupCenterPage(){
   const[user,setUser]=useState<User|null>(null);
   const[message,setMessage]=useState("");
+  const[search,setSearch]=useState("");
+  const[area,setArea]=useState("all");
 
   useEffect(()=>{
     void fetch("/api/auth/me",{cache:"no-store"})
@@ -94,38 +96,114 @@ export default function SetupCenterPage(){
       .catch(error=>setMessage(error instanceof Error?error.message:"Setup could not be loaded."));
   },[]);
 
-  const visibleGroups=useMemo(()=>groups
-    .map(group=>({...group,links:group.links.filter(link=>!link.adminOnly||user?.role==="admin")}))
-    .filter(group=>group.links.length>0),[user?.role]);
+  // This is a directory, not a second copy of the settings. The original pages
+  // remain the single source of truth for both editing and history.
+  const allowedGroups=useMemo(()=>{
+    const seen=new Set<string>();
+    return groups.map(group=>({
+      ...group,
+      links:group.links.filter(link=>{
+        if(link.adminOnly&&user?.role!=="admin")return false;
+        if(seen.has(link.href))return false;
+        seen.add(link.href);
+        return true;
+      }),
+    })).filter(group=>group.links.length>0);
+  },[user?.role]);
+  const allCount=useMemo(()=>allowedGroups.reduce((total,group)=>total+group.links.length,0),[allowedGroups]);
+
+  const visibleGroups=useMemo(()=>{
+    const words=search.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
+    return allowedGroups.filter(group=>area==="all"||group.title===area).map(group=>({
+      ...group,
+      links:group.links.filter(link=>{
+        if(!words.length)return true;
+        const text=[link.label,link.description,link.search||"",group.title,group.description].join(" ").toLocaleLowerCase();
+        return words.every(word=>text.includes(word));
+      }),
+    })).filter(group=>group.links.length>0);
+  },[allowedGroups,search,area]);
+  const visibleCount=visibleGroups.reduce((total,group)=>total+group.links.length,0);
 
   return <main style={page}>
     <header style={header}>
       <div>
-        <p style={eyebrow}>SETUP</p>
+        <p style={eyebrow}>NORTHERN MAINTENANCE · SELF-SERVICE</p>
         <h1 style={h1}>Setup Home</h1>
-        <p style={subtitle}>Configuration lives here instead of filling the main sidebar. Pick the area you need, then work inside that setup screen.</p>
+        <p style={subtitle}>One place to find and change the settings you already own. Search for what you want to do, then open its existing management screen. No duplicate settings or extra copies of your data.</p>
       </div>
       {user&&<span style={rolePill}>{user.role==="admin"?"Administrator":"Manager"} setup</span>}
     </header>
 
-    {message&&<div style={notice}>{message}</div>}
-
+    {message&&<div role="alert" style={notice}>{message}</div>}
     {!user&&!message&&<div style={loading}>Loading setup…</div>}
 
-    {user&&<section style={grid}>
-      {visibleGroups.map(group=><article key={group.title} style={card}>
-        <div>
-          <h2 style={title}>{group.title}</h2>
-          <p style={description}>{group.description}</p>
+    {user&&<>
+      <section style={searchPanel} aria-label="Find settings">
+        <div style={{display:"flex",justifyContent:"space-between",gap:12,flexWrap:"wrap",alignItems:"center"}}>
+          <div>
+            <h2 style={{margin:0,fontSize:18,color:"#173f37"}}>What do you want to change?</h2>
+            <p style={{margin:"5px 0 0",fontSize:12,color:"#68746f"}}>Search by a job, a setting, or a part of the system.</p>
+          </div>
+          <span style={countPill}>{visibleCount} of {allCount} existing controls</span>
         </div>
-        <div style={linkList}>
-          {group.links.map(link=><a key={link.href} href={link.href} style={linkRow}>
-            <span><strong style={linkTitle}>{link.label}</strong><small style={linkDescription}>{link.description}</small></span>
-            <b style={arrow}>›</b>
-          </a>)}
+        <div style={searchControls}>
+          <div style={{position:"relative",flex:"2 1 290px"}}>
+            <label htmlFor="setup-search" style={fieldLabel}>Find a setting</label>
+            <input id="setup-search" type="search" value={search} onChange={event=>setSearch(event.target.value)}
+              placeholder="Try: annual warning, tune-up, inventory, texting, shifts…"
+              style={searchInput} autoComplete="off"/>
+          </div>
+          <div style={{flex:"1 1 210px"}}>
+            <label htmlFor="setup-area" style={fieldLabel}>Area</label>
+            <select id="setup-area" value={area} onChange={event=>setArea(event.target.value)} style={searchInput}>
+              <option value="all">All areas</option>
+              {allowedGroups.map(group=><option value={group.title} key={group.title}>{group.title}</option>)}
+            </select>
+          </div>
+          {(search||area!=="all")&&<button type="button" style={clearButton}
+             onClick={()=>{setSearch("");setArea("all");}}>Clear filters</button>}
         </div>
-      </article>)}
-    </section>}
+        <div style={quickSearches}>
+          <span style={{fontSize:11,color:"#68746f",fontWeight:700}}>Common searches:</span>
+          {["PM","Tune-Up","Annual","Texting","Shift","Geotab"].map(term=>
+            <button type="button" key={term} onClick={()=>{setSearch(term);setArea("all");}}
+              style={{...quickButton,background:search===term?"#e5eee9":"#fff"}}>{term}</button>)}
+        </div>
+      </section>
+
+      {visibleCount===0&&<section style={{...searchPanel,marginTop:15}}>
+        <strong>No matching settings found.</strong>
+        <p style={{color:"#68746f",margin:"6px 0 13px",fontSize:13}}>Try fewer words or another area. If you can't find a control, that feature may not be user-configurable yet.</p>
+        <button type="button" style={clearButton} onClick={()=>{setSearch("");setArea("all");}}>Show all settings</button>
+      </section>}
+
+      <section style={grid} aria-label="Settings areas">
+        {visibleGroups.map(group=><article key={group.title} style={card}>
+          <div>
+            <div style={{display:"flex",alignItems:"center",gap:10,justifyContent:"space-between"}}>
+              <h2 style={title}>{group.title}</h2>
+              <span style={sectionCount}>{group.links.length}</span>
+            </div>
+            <p style={description}>{group.description}</p>
+          </div>
+          <div style={linkList}>
+            {group.links.map(link=><a key={link.href} href={link.href} style={linkRow}>
+              <span style={{minWidth:0}}>
+                <strong style={linkTitle}>{link.label}</strong>
+                <small style={linkDescription}>{link.description}</small>
+                {link.highRisk&&<small style={{...linkDescription,color:"#95521f",marginTop:5}}>Advanced · review carefully before saving</small>}
+              </span>
+              <span style={{display:"flex",alignItems:"center",gap:5,flexShrink:0}}>
+                <span style={openAction}>{link.reviewOnly?"View":"Manage"}</span>
+                <b aria-hidden="true" style={arrow}>›</b>
+              </span>
+            </a>)}
+          </div>
+        </article>)}
+      </section>
+      <p style={bottomNote}>All links open the existing screens. Settings are saved in those original workflows, and current permission checks remain in effect. Adding entirely new software behavior may still require development.</p>
+    </>}
   </main>;
 }
 
@@ -146,3 +224,15 @@ const linkRow={display:"flex",alignItems:"center",justifyContent:"space-between"
 const linkTitle={display:"block",fontSize:13} as const;
 const linkDescription={display:"block",marginTop:3,color:"#748079",fontSize:10,lineHeight:1.35} as const;
 const arrow={fontSize:22,color:"#748079",lineHeight:1} as const;
+
+const searchPanel={background:"#fff",border:"1px solid #d7ded9",borderRadius:14,padding:"18px 20px",marginTop:22,maxWidth:1320} as const;
+const searchControls={display:"flex",gap:12,alignItems:"flex-end",flexWrap:"wrap" as const,marginTop:15} as const;
+const fieldLabel={display:"block",fontSize:12,fontWeight:800,color:"#314b3c",marginBottom:6} as const;
+const searchInput={width:"100%",boxSizing:"border-box" as const,minHeight:44,padding:"10px 12px",borderRadius:9,border:"1px solid #aebfb4",background:"#fff",fontSize:14,color:"#1b2421"} as const;
+const clearButton={minHeight:43,padding:"9px 14px",border:"1px solid #adc0b6",borderRadius:9,background:"#f6faf8",color:"#234e3e",cursor:"pointer",fontWeight:800} as const;
+const quickSearches={display:"flex",alignItems:"center",flexWrap:"wrap" as const,gap:7,marginTop:14} as const;
+const quickButton={padding:"5px 10px",borderRadius:999,border:"1px solid #c8d8cd",color:"#315644",cursor:"pointer",fontSize:12,fontWeight:750} as const;
+const countPill={background:"#eaf1ec",color:"#315644",padding:"7px 11px",borderRadius:999,fontSize:12,fontWeight:800} as const;
+const sectionCount={background:"#edf4ef",color:"#315644",padding:"4px 9px",borderRadius:99,fontSize:11,fontWeight:850} as const;
+const openAction={color:"#366b51",fontSize:11,fontWeight:800} as const;
+const bottomNote={color:"#637269",fontSize:12,lineHeight:1.6,maxWidth:1000,marginTop:24} as const;
