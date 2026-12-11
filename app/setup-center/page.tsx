@@ -4,7 +4,7 @@ import {useEffect,useMemo,useState} from "react";
 
 type Role="viewer"|"mechanic"|"dispatch"|"manager"|"admin";
 type User={displayName:string;role:Role};
-type SetupLink={label:string;href:string;description:string;adminOnly?:boolean};
+type SetupLink={label:string;href:string;description:string;adminOnly?:boolean;search?:string;reviewOnly?:boolean;highRisk?:boolean};
 type SetupGroup={title:string;description:string;links:SetupLink[]};
 
 const groups:SetupGroup[]=[
@@ -12,15 +12,17 @@ const groups:SetupGroup[]=[
     title:"Maintenance Setup",
     description:"PM, Annual, repair types, checklists, and recurring maintenance programs.",
     links:[
-      {label:"PM Schedule Setup",href:"/pm-schedules",description:"Mileage and time-based PM schedules."},
+      {label:"PM Schedule Setup",href:"/pm-schedules",description:"Change PM mileage, time intervals and service rotations.",search:"oil maintenance schedule unit"},
       {label:"Custom PM Builder",href:"/maintenance-programs",description:"Build custom and rotational maintenance programs."},
-      {label:"Tune-Up Setup",href:"/tuneup-groups",description:"Add tune-up items, edit service intervals, and apply selections across the fleet."},
-      {label:"PM & Annual Checklists",href:"/maintenance-checklists",description:"Inspection templates and required checklist items."},
-      {label:"Annual Schedule Setup",href:"/annual-schedules",description:"Annual inspection scheduling rules."},
+      {label:"Tune-Up Setup",href:"/tuneup-groups",description:"Add tune-up items, edit service intervals, and apply selections across the fleet.",search:"espar batteries dryer fluid power steering differential"},
+      {label:"Tune-Up Due & Baselines",href:"/tuneup-due",description:"Correct last-service dates, odometer baselines, and special exceptions.",search:"schedule due mileage service history"},
+      {label:"Tune-Up Automation",href:"/tuneup-automation",description:"Approve automatic tune-up work orders and enable or disable creation.",search:"automatic repair approval"},
+      {label:"PM & Annual Checklists",href:"/maintenance-checklists",description:"Edit PM and Annual questions, forms and required items.",search:"truck trailer inspect safety photos"},
+      {label:"Annual Schedule Setup",href:"/annual-schedules",description:"Change annual dates, warnings and Repair Board lead days.",search:"overdue inspection reminders"},
       {label:"PM Kits",href:"/pm-kits",description:"Standard parts kits for PM work."},
-      {label:"Repair Types",href:"/repair-types",description:"Repair categories and repair-specific checklist behavior."},
+      {label:"Repair Types",href:"/repair-types",description:"Edit repair categories, subcategories, and required checklists.",search:"job types fixes shop repairs"},
       {label:"Indirect Labor Categories",href:"/indirect-labor-categories",description:"Add, rename, reorder, and disable the activity choices technicians use for indirect labor."},
-      {label:"Shop Duties",href:"/shop-duties",description:"Bathroom rotation, selected-mechanic Shop Checks, and monthly duty assignment."},
+      {label:"Shop Duties",href:"/shop-duties",description:"Bathroom rotation, shift checks, monthly duties, and archives.",search:"cleaning assignment checklists"},
     ],
   },
   {
@@ -28,7 +30,7 @@ const groups:SetupGroup[]=[
     description:"Warehouse structure used by Inventory, Receiving, Transfers, and Current Work.",
     links:[
       {label:"Parts Warehouses",href:"/admin/warehouses",description:"Add, archive, restore, and manage parts warehouses.",adminOnly:true},
-      {label:"Inventory",href:"/inventory",description:"Part catalog, minimums, vendors, and warehouse stock."},
+      {label:"Inventory",href:"/inventory",description:"Part catalog, reorder minimums, bins, vendors and stock.",search:"warehouse item quantity location"},
       {label:"Transfers & Cross-Refs",href:"/inventory-transfer",description:"Cross-reference numbers and warehouse transfers."},
     ],
   },
@@ -36,40 +38,41 @@ const groups:SetupGroup[]=[
     title:"Breakdown & Operations",
     description:"Breakdown workflow rules, yard integrations, email, and texting.",
     links:[
-      {label:"Breakdown Setup",href:"/breakdowns/setup",description:"Breakdown categories and workflow configuration."},
+      {label:"Breakdown Setup",href:"/breakdowns/setup",description:"Breakdown categories, subcategories and form requirements.",search:"roadside driver tires accident"},
       {label:"Breakdown Vendors",href:"/breakdown-vendors",description:"View, add, edit, archive, and manage roadside vendors."},
-      {label:"Yard Check API",href:"/admin/yard-check-api",description:"Manage Yard Check API access and integration."},
-      {label:"Breakdown Email",href:"/admin/gmail",description:"Breakdown email connection and settings.",adminOnly:true},
-      {label:"Breakdown Texting",href:"/admin/twilio",description:"SMS/Twilio configuration.",adminOnly:true},
+      {label:"Yard Check API",href:"/admin/yard-check-api",description:"Manage Yard Check integration keys and access.",adminOnly:true,search:"google sheet yard location api"},
+      {label:"Breakdown Email",href:"/admin/gmail",description:"Breakdown Gmail delivery and connection.",adminOnly:true,search:"alert notification recipient"},
+      {label:"Breakdown Texting",href:"/admin/twilio",description:"Manage SMS contacts, coverage schedules, and Twilio.",adminOnly:true,search:"texts reminders phone alert notification on call vacation"},
     ],
   },
   {
     title:"Users & Fleet Connections",
     description:"User access plus Geotab identity, mileage, and device connections.",
     links:[
-      {label:"Users & Access",href:"/admin/users",description:"Roles, yard visibility, and assigned parts warehouse.",adminOnly:true},
-      {label:"Fleet / Geotab Health",href:"/admin/geotab-review/health",description:"Connection health and structured fleet coverage.",adminOnly:true},
+      {label:"Master Equipment",href:"/equipment",description:"Add, edit, archive or restore trucks and trailers.",search:"units fleet vehicles VIN license plate make model"},
+      {label:"Users & Access",href:"/admin/users",description:"Manage logins, permissions, yard access, assigned warehouses, shifts, and workdays.",adminOnly:true,search:"technician mechanic employees crew accounts passwords schedule"},
+      {label:"Fleet / Geotab Health",href:"/admin/geotab-review/health",description:"Connection health and structured fleet coverage.",adminOnly:true,reviewOnly:true,search:"tracking gps diagnostics"},
       {label:"Device Assignments",href:"/admin/geotab-review/assignments",description:"Review Geotab device-to-unit assignments.",adminOnly:true},
       {label:"Identity & Mileage",href:"/admin/geotab-review",description:"Resolve unit identity and mileage issues.",adminOnly:true},
       {label:"Geotab Connection",href:"/admin/geotab-review/connection",description:"Geotab credentials and connection state.",adminOnly:true},
-      {label:"Geotab Refresh Settings",href:"/admin/geotab-refresh",description:"Change GPS/yard/customer-location refresh timing and view history.",adminOnly:true},
+      {label:"Geotab Refresh Settings",href:"/admin/geotab-refresh",description:"Change GPS/yard/customer-zone refresh timing and run manual updates.",adminOnly:true,search:"city state minutes hours frequency schedule location"},
     ],
   },
   {
     title:"Billing Setup",
     description:"Customers, billing rates, and invoice configuration.",
     links:[
-      {label:"Customers & Rates",href:"/invoices?view=settings",description:"Customer records, rates, and invoice settings."},
-      {label:"Ready to Bill",href:"/invoices?view=ready",description:"Review completed work that is ready for billing."},
+      {label:"Customers & Rates",href:"/invoices?view=settings",description:"Customer records, labor rates, markups and invoice settings.",search:"billing price charges hourly"},
+
     ],
   },
   {
     title:"Advanced Admin",
     description:"Occasional administrative and data-maintenance tools.",
     links:[
-      {label:"Duplicate Units",href:"/admin/equipment-merge",description:"Review and merge duplicate equipment records.",adminOnly:true},
-      {label:"History Import",href:"/admin/history-import",description:"Import historical maintenance and repair records.",adminOnly:true},
-      {label:"Go-Live Cutover",href:"/admin/go-live-cutover",description:"Production cutover and deployment checks.",adminOnly:true},
+      {label:"Duplicate Units",href:"/admin/equipment-merge",description:"Review and merge duplicate equipment records.",adminOnly:true,highRisk:true},
+      {label:"History Import",href:"/admin/history-import",description:"Import historical maintenance and repair records.",adminOnly:true,highRisk:true},
+      {label:"Go-Live Cutover",href:"/admin/go-live-cutover",description:"Production cutover and deployment checks.",adminOnly:true,highRisk:true},
     ],
   },
 ];
