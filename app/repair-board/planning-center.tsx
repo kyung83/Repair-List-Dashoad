@@ -32,7 +32,7 @@ type GeotabReviewItem={
  status:string;failureReason:string;attemptCount:number;createdAt:string;lastAttemptAt:string;resolvedAt:string;resolutionType:string;resolutionNote:string;
 };
 type Data={user:BoardUser;canManage:boolean;technicians:Tech[];equipment:Equip[];repairs:Row[];futureRepairs:FutureRepair[];oosUnits:Oos[];geotabReview?:GeotabReviewItem[];updatedAt:string};
-type YardInfo={currentYard:YardSelection;zoneName:string;positionAt:string;yardUpdatedAt:string};
+type YardInfo={currentYard:YardSelection;zoneName:string;positionAt:string;yardUpdatedAt:string;outsideLocation:string;outsideLocationSource:string;outsideLocationCheckedAt:string;stale?:boolean;};
 type Sync={status:string;message:string;positions:number;clare:number;cadillac:number;gr:number;taylor:number;boyne:number;outside:number;updatedAt:string};
 type Review={
  notes:{id:number;detail:string;technician:string;createdAt:string}[];
@@ -196,8 +196,22 @@ export default function PlanningCenter(){
  useEffect(()=>{setSelected(new Set());setBulkAction('');},[shop,attention,assignee]);
 
  const yardFor=useCallback((row:Row):YardKey|''=>{
-  const live=row.equipmentId?yards[String(row.equipmentId)]?.currentYard:'';
-  return live||normalizeYard(row.location);
+  const current=row.equipmentId?yards[String(row.equipmentId)]:undefined;
+  // A known GPS position OUTSIDE all yards wins over a stale manual yard name.
+  if(current?.positionAt)return current.currentYard;
+  return current?.currentYard||normalizeYard(row.location);
+ },[yards]);
+ const locationFor=useCallback((equipmentId:number|null,storedLocation:string)=>{
+  const gps=equipmentId?yards[String(equipmentId)]:undefined;
+  if(gps?.currentYard)return `${yardLabel(gps.currentYard)} Yard`;
+  if(gps?.positionAt){
+   const label=gps.outsideLocation||'Locating…';
+   return gps.stale&&gps.outsideLocation?`${label} (last known)`:label;
+  }
+  const savedYard=normalizeYard(storedLocation);
+  if(savedYard)return `${yardLabel(savedYard)} Yard`;
+  const manual=storedLocation.trim();
+  return manual&&!/^no location$/i.test(manual)?manual:'GPS location unavailable';
  },[yards]);
  const allRows=data?.repairs||[];
  const futureByEquipment=useMemo(()=>{
@@ -232,10 +246,10 @@ export default function PlanningCenter(){
    if(/^\d+$/.test(assignee)&&Number(assignee)!==Number(row.technicianId||0))return false;
    const queued=row.equipmentId?(futureByEquipment.get(row.equipmentId)??[]):[];
    const futureWords=queued.map(item=>`${item.description} next ${item.targetEventType} ${item.repairStatus}`).join(' ');
-   if(needle&&![row.unit,row.issue,row.parts,row.location,displayDriver(row.driver),row.assignedTo,row.status,sourceLabel(row.source),etas[String(row.equipmentId||'')],futureWords].join(' ').toLowerCase().includes(needle))return false;
+   if(needle&&![row.unit,row.issue,row.parts,row.location,locationFor(row.equipmentId,row.location),displayDriver(row.driver),row.assignedTo,row.status,sourceLabel(row.source),etas[String(row.equipmentId||'')],futureWords].join(' ').toLowerCase().includes(needle))return false;
    return true;
   });
- },[yardRows,q,attention,assignee,etas,futureByEquipment]);
+ },[yardRows,q,attention,assignee,etas,futureByEquipment,locationFor]);
 
  const panels=useMemo(()=>{
   const glassRows=filtered.filter(glass);
@@ -471,7 +485,7 @@ export default function PlanningCenter(){
    <div className={s.rows}>
     {shown.map(group=>{
      const top=lead(group),claimable=claimableRows(group),ids=claimable.map(row=>row.id),checked=ids.length>0&&ids.every(id=>selected.has(id));
-     const yard=top.equipmentId?yards[String(top.equipmentId)]?.currentYard:'';
+     const locationLabel=locationFor(group.equipmentId,group.location);
      const etaValue=top.equipmentId?etas[String(top.equipmentId)]||'':'';
      const futureCount=group.equipmentId?(futureByEquipment.get(group.equipmentId)?.length??0):0;
      return <div key={`${name}-${group.key}`} className={`${s.row} ${checked?s.rowSelected:''}`} role="button" tabIndex={0} onClick={()=>setDetailKey(group.key)} onKeyDown={event=>{if(event.key==='Enter')setDetailKey(group.key)}}>
@@ -480,7 +494,7 @@ export default function PlanningCenter(){
        : <span aria-hidden="true"/>}
       <div className={s.unit}><strong>{group.unit||'—'}</strong><small>{kind(group.equipmentType)}</small></div>
       <div className={s.issue}><strong>{groupIssue(group)||'Open work'}</strong><small>{groupParts(group)}</small></div>
-      <div className={`${s.meta} ${s.hideMobile}`}><strong>{yard?`${yardLabel(yard)} Yard`:group.location||'No location'}</strong><small>{group.driver||'No driver'}</small></div>
+      <div className={`${s.meta} ${s.hideMobile}`}><strong>{locationLabel}</strong><small>{group.driver||'No driver'}</small></div>
       <div className={`${s.meta} ${s.hideTablet}`}><strong>{groupAssignee(group)}</strong><small>{etaValue?`ETA ${etaValue}`:'No ETA / depart'}</small></div>
       <div className={s.meta}><span className={`${s.status} ${statusClass(top)}`}>{nextStep(top)}</span>{group.rows.some(row=>row.pullThru)&&<small className={s.pullThruChip}>PULL THRU</small>}<small>{group.rows.length>1?`${group.rows.length} open items`:sourceLabel(top.source)}</small>
        {futureCount>0&&<small className={s.futureCount}>{futureCount} FUTURE REPAIR{futureCount===1?'':'S'}</small>}
@@ -599,10 +613,10 @@ export default function PlanningCenter(){
 
    <aside className={s.aside}>
     {detail&&<div className={s.drawer}>
-     <header className={s.drawerHead}><div className={s.drawerTop}><div><h2>Unit {detail.unit}</h2><p>{detail.rows.length} open item{detail.rows.length===1?'':'s'} · {detail.location||'No location'}</p></div><button className={s.close} type="button" onClick={()=>setDetailKey(null)}>×</button></div></header>
+     <header className={s.drawerHead}><div className={s.drawerTop}><div><h2>Unit {detail.unit}</h2><p>{detail.rows.length} open item{detail.rows.length===1?'':'s'} · {locationFor(detail.equipmentId,detail.location)}</p></div><button className={s.close} type="button" onClick={()=>setDetailKey(null)}>×</button></div></header>
      <div className={s.facts}>
       <div className={s.fact}><span>Driver</span><strong>{detail.driver||'Not listed'}</strong></div>
-      <div className={s.fact}><span>Yard / Location</span><strong>{detail.equipmentId&&yards[String(detail.equipmentId)]?.currentYard?`${yardLabel(yards[String(detail.equipmentId)].currentYard)} Yard`:detail.location||'No location'}</strong></div>
+      <div className={s.fact}><span>Yard / Location</span><strong>{locationFor(detail.equipmentId,detail.location)}</strong></div>
       <div className={s.fact}><span>Assigned</span><strong>{groupAssignee(detail)}</strong></div>
       <div className={s.fact}><span>ETA / Depart</span><strong>{detail.equipmentId?etas[String(detail.equipmentId)]||'Not set':'Not set'}</strong></div>
      </div>
