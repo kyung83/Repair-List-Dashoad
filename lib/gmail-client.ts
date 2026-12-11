@@ -7,8 +7,8 @@ import {
 
 export const GMAIL_BREAKDOWN_SENDER = 'Jtomaski@norloworld.com';
 export const GMAIL_BREAKDOWN_RECIPIENT = 'breakdown@norloworld.com';
-export const GMAIL_BREAKDOWN_BCC = GMAIL_BREAKDOWN_SENDER;
-const EXPECTED_EMAIL = GMAIL_BREAKDOWN_SENDER.toLowerCase();
+const SENDER_DOMAIN = 'norloworld.com';
+const approvedNorthernEmail = (email: string) => /^[^@\s]+@norloworld\.com$/i.test(email);
 const GMAIL_SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -188,9 +188,8 @@ export async function buildGmailAuthorizationUrl(state: string, redirectUri: str
   url.searchParams.set('response_type', 'code');
   url.searchParams.set('scope', `openid email ${GMAIL_SEND_SCOPE}`);
   url.searchParams.set('access_type', 'offline');
-  url.searchParams.set('prompt', 'consent');
+  url.searchParams.set('prompt', 'consent select_account');
   url.searchParams.set('state', state);
-  url.searchParams.set('login_hint', GMAIL_BREAKDOWN_SENDER);
   return url.toString();
 }
 
@@ -219,8 +218,12 @@ export async function completeGmailAuthorization(
   const profile = await profileResponse.json().catch(() => ({})) as { email?: string; email_verified?: boolean };
   if (!profileResponse.ok) throw new Error('Google account identity could not be verified.');
   const email = String(profile.email || '').trim().toLowerCase();
-  if (email !== EXPECTED_EMAIL) {
-    throw new Error(`Connect ${GMAIL_BREAKDOWN_SENDER}, not ${email || 'another Google account'}.`);
+  if (profile.email_verified !== true) throw new Error('Google did not verify the selected email address. The current Gmail connection was not changed.');
+  if (!approvedNorthernEmail(email)) {
+    throw new Error(`Choose a verified Northern Google Workspace account (@${SENDER_DOMAIN}). The existing Gmail connection was not changed.`);
+  }
+  if (token.scope && !String(token.scope).split(/\s+/).includes(GMAIL_SEND_SCOPE)) {
+    throw new Error('Google did not grant permission to send Gmail. The current Gmail connection was not changed.');
   }
   await saveGmailConnection(env.DB, env, refreshToken, email, updatedByUserId);
   return { email };
@@ -229,8 +232,9 @@ export async function completeGmailAuthorization(
 async function refreshAccessToken() {
   const credentials = await loadGmailRuntimeCredentials(env.DB, env);
   if (!credentials) throw new Error('Gmail is not connected.');
-  if (credentials.connectedEmail.toLowerCase() !== EXPECTED_EMAIL) {
-    throw new Error(`Connected Gmail account must be ${GMAIL_BREAKDOWN_SENDER}.`);
+  // Only the verified Northern Workspace sender saved during OAuth may send.
+  if (!approvedNorthernEmail(credentials.connectedEmail)) {
+    throw new Error('The connected Google account must belong to Northern Workspace.');
   }
   const token = await postForm(GOOGLE_TOKEN_URL, {
     client_id: credentials.clientId,
@@ -240,7 +244,7 @@ async function refreshAccessToken() {
   });
   const accessToken = String(token.access_token || '');
   if (!accessToken) throw new Error('Google did not return a Gmail access token.');
-  return accessToken;
+  return { accessToken, sender: credentials.connectedEmail.toLowerCase() };
 }
 
 export async function sendGmailRuntimeEmail(input: {
@@ -252,35 +256,48 @@ export async function sendGmailRuntimeEmail(input: {
   gmailThreadId?: string;
   attachments?: GmailRuntimeAttachment[];
 }) {
-  const accessToken = await refreshAccessToken();
+  const { accessToken, sender } = await refreshAccessToken();
   const messageId = `<norlow-breakdown-${Date.now()}-${randomToken(10)}@norloworld.com>`;
-  const raw = buildMime({
-    from: GMAIL_BREAKDOWN_SENDER,
+  const buildMessage=(replyToMessageId?:string)=>buildMime({
+    from: sender,
     to: input.to,
-    bcc: GMAIL_BREAKDOWN_BCC,
+    // Keep a copy in the actual sending mailbox, not the old administrator's inbox.
+    bcc: sender,
     subject: input.subject,
     html: input.html,
     text: input.text,
     messageId,
-    replyToMessageId: input.replyToMessageId,
+    replyToMessageId,
     attachments: input.attachments,
   });
-  const response = await fetch(GMAIL_SEND_URL, {
-    method: 'POST',
-    headers: {
-      authorization: `Bearer ${accessToken}`,
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify({
-      raw: base64Url(raw),
-      ...(input.gmailThreadId ? { threadId: input.gmailThreadId } : {}),
-    }),
-  });
-  const text = await response.text();
-  let result: { id?: string; threadId?: string; error?: { message?: string } } = {};
-  try { result = text ? JSON.parse(text) as typeof result : {}; } catch { /* keep empty */ }
-  if (!response.ok) {
-    throw new Error(`Gmail send failed: ${String(result.error?.message || text || `HTTP ${response.status}`).slice(0, 500)}`);
+  const send=async(threadId?:string,replyToMessageId?:string)=>{
+    const response=await fetch(GMAIL_SEND_URL,{
+      method:'POST',
+      headers:{authorization:`Bearer ${accessToken}`,'content-type':'application/json'},
+      body:JSON.stringify({
+        raw:base64Url(buildMessage(replyToMessageId)),
+        ...(threadId?{threadId}:{}),
+      }),
+    });
+    const responseText=await response.text();
+    let result:{id?:string;threadId?:string;error?:{message?:string}}={};
+    try{result=responseText?JSON.parse(responseText) as typeof result:{};}catch{/* Keep empty. */}
+    return {response,responseText,result};
+  };
+  let attempt=await send(input.gmailThreadId,input.replyToMessageId);
+  // Gmail thread IDs belong to a mailbox. Following a sender-account switch,
+  // an old breakdown thread may be absent from the new mailbox. Start a fresh
+  // thread in that narrow case, rather than failing the breakdown alert.
+  const detail=String(attempt.result.error?.message||attempt.responseText);
+  if(input.gmailThreadId&&!attempt.response.ok&&(
+    attempt.response.status===404||
+    (attempt.response.status===400&&/thread.*(?:not found|invalid|does not exist)/i.test(detail))
+  )){
+    attempt=await send();
+  }
+  const {response,responseText,result}=attempt;
+  if(!response.ok){
+    throw new Error(`Gmail send failed: ${String(result.error?.message||responseText||`HTTP ${response.status}`).slice(0,500)}`);
   }
   return {
     messageId,
