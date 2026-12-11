@@ -318,11 +318,17 @@ export async function notifyBreakdownEmailGroup(
     seenEmails.add(email);
     const thread = await getEmailThread(breakdownId, email);
     const subject = thread?.subject || baseSubject.replace(/^Re:\s*/i, '');
-    await sendBreakdownEmail(breakdownId, email, subject, emailHtml, {
+    const sent=await sendBreakdownEmail(breakdownId, email, subject, emailHtml, {
       replyToMessageId: thread?.root_message_id || '',
       gmailThreadId: thread?.gmail_thread_id || '',
       attachments,
     });
+    // When the Google sender changes, old Gmail thread IDs belong to the
+    // previous mailbox. Save the new mailbox's thread ID only after a
+    // successful send; keep normal existing threads unchanged.
+    if(sent.sent&&sent.gmailThreadId&&sent.gmailThreadId!==thread?.gmail_thread_id){
+      await rememberEmailThread(breakdownId,email,subject,sent.messageId,sent.gmailThreadId);
+    }
     contacted++;
   }
   return { contacted };
