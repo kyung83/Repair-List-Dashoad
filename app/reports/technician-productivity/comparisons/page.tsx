@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from "react";
+import { sameJobDescriptionComparisons, selectedPairComparisons } from "@/lib/technician-matched-job-comparisons.js";
 
 type JobType={key:string;name:string;scope:string;comparable:boolean;totalHours:number;jobs:number;technicians:number;eligibleJobs:number;eligibleHours:number;averageEligibleHours:number|null};
 type Comparison={categoryKey:string;jobType:string;scope:string;technicianId:number;technician:string;jobCount:number;totalHours:number;averageHours:number;peerJobs:number;peerTechnicians:number;peerAverageHours:number|null;timeVsPeersPercent:number|null;sample:string};
@@ -9,7 +10,7 @@ type Shared={repairId:number;title:string;unit:string;status:string;category:str
 type Job={technicianId:number;technician:string;repairId:number;title:string;unit:string;status:string;source:string;openedAt:string;completedAt:string;firstDate:string;lastDate:string;laborEntries:number;hours:number;untimedHours:number;category:{key:string;name:string;scope:string;comparable:boolean};comparable:boolean;excludedReason:string};
 type Data={range:{startDate:string;endDate:string;days:number};summary:{technicianJobRows:number;uniqueWorkOrders:number;recordedDirectHours:number;comparableJobs:number;comparableHours:number;sharedWorkOrders:number;comparisonRows:number;unclassifiedOrUnversionedRows:number;openWorkOrderRows:number;untimedExcludedRows:number};jobTypes:JobType[];comparisons:Comparison[];sharedRepairs:Shared[];workOrders:Job[];updatedAt:string;error?:string};
 type Range={start:string;end:string};
-type View="peers"|"shared"|"jobs";
+type View="peers"|"exact"|"shared"|"jobs";
 type SortKey="jobType"|"technician"|"averageHours"|"peerAverageHours"|"jobCount"|"totalHours"|"timeVsPeersPercent";
 const card:CSSProperties={border:"1px solid #dae2ea",borderRadius:12,background:"#fff",overflow:"hidden"};
 const button:CSSProperties={border:0,borderRadius:8,padding:"10px 13px",background:"#102b46",color:"#fff",fontWeight:800,cursor:"pointer",fontSize:13};
@@ -79,6 +80,10 @@ export default function TechnicianPeerComparisons(){
     finally{setLoading(false);}
   }
   useEffect(()=>{void load(initial);},[]);
+  useEffect(()=>{
+    const id=new URL(window.location.href).searchParams.get("techA");
+    if(id&&/^\d+$/.test(id))setTechA(id);
+  },[]);
   function setPeriod(name:string){setPreset(name);const next=rangeFor(name);setDraft(next);void load(next);}
   function submit(event:FormEvent){event.preventDefault();void load(draft);}
   const choices=useMemo(()=>{
@@ -92,8 +97,9 @@ export default function TechnicianPeerComparisons(){
   const needle=query.trim().toLowerCase();
   const textMatches=(...values:string[])=>!needle||values.join(" ").toLowerCase().includes(needle);
 
+  const sameDescriptions=useMemo(()=>sameJobDescriptionComparisons(data?.workOrders??[]),[data]);
   const comparisons=useMemo(()=>{
-    const rows=(data?.comparisons??[]).filter(c=>techAllowed(c.technicianId)&&catAllowed(c.categoryKey)&&textMatches(c.jobType,c.technician,c.scope));
+    const rows=selectedPairComparisons(data?.comparisons??[],techA,techB).filter(c=>techAllowed(c.technicianId)&&catAllowed(c.categoryKey)&&textMatches(c.jobType,c.technician,c.scope));
     return [...rows].sort((a,b)=>{
       const x=a[sort.key],y=b[sort.key];
       if(x==null&&y==null)return a.jobType.localeCompare(b.jobType);
@@ -102,6 +108,17 @@ export default function TechnicianPeerComparisons(){
       return (sort.desc?-cmp:cmp)||a.jobType.localeCompare(b.jobType)||a.technician.localeCompare(b.technician);
     });
   },[data,techA,techB,category,query,sort]);
+  const exactComparisons=useMemo(()=>{
+    const rows=selectedPairComparisons(sameDescriptions,techA,techB).filter(c=>
+      techAllowed(c.technicianId)&&(!category||c.categoryKey.startsWith(category+"|title:"))&&textMatches(c.jobType,c.technician,c.scope));
+    return [...rows].sort((a,b)=>{
+      const x=a[sort.key],y=b[sort.key];
+      if(x==null&&y==null)return a.jobType.localeCompare(b.jobType);
+      if(x==null)return 1;if(y==null)return -1;
+      const cmp=typeof x==="number"&&typeof y==="number"?x-y:String(x).localeCompare(String(y),undefined,{numeric:true});
+      return (sort.desc?-cmp:cmp)||a.jobType.localeCompare(b.jobType)||a.technician.localeCompare(b.technician);
+    });
+  },[sameDescriptions,techA,techB,category,query,sort]);
   const shared=useMemo(()=>{
     const rows=(data?.sharedRepairs??[]).filter(s=>catAllowed(s.categoryKey)&&s.members.some(member=>techAllowed(member.technicianId))&&textMatches(s.unit,s.title,s.category,...s.members.map(m=>m.technician)));
     return [...rows].sort((a,b)=>sharedSort==="newest"?b.repairId-a.repairId:
@@ -126,6 +143,13 @@ export default function TechnicianPeerComparisons(){
       "Other technicians' jobs":row.peerJobs,"Other technicians' average hours per WO":row.peerAverageHours,
       "Time vs peers (%)":row.timeVsPeersPercent??"N/A","Evidence":row.sample,
     })));
+    if(view==="exact")downloadCsv("technician-exact-repair-descriptions-"+ending+".csv",exactComparisons.map(row=>({
+      "Saved repair description":row.jobType,"Work type":row.scope,Technician:row.technician,
+      "Completed solo jobs":row.jobCount,"Avg logged hrs per job":row.averageHours,
+      "Technician total hrs":row.totalHours,"Other technicians' jobs":row.peerJobs,
+      "Other technicians' avg hrs":row.peerAverageHours,"Time vs comparison (%)":row.timeVsPeersPercent??"N/A",
+      "Work order IDs":row.workOrderIds.join(", "),Evidence:row.sample,
+    })));
     if(view==="shared")downloadCsv("technician-shared-work-orders-"+ending+".csv",shared.flatMap(row=>row.members.map(member=>({
       "Work order":row.repairId,Unit:row.unit,Description:row.title,"Work type":row.category,
       Status:row.status,"All technicians total hours":row.totalHours,
@@ -142,6 +166,8 @@ export default function TechnicianPeerComparisons(){
     })));
   }
   const summary=data?.summary;
+  const shownComparisons=view==="exact"?exactComparisons:comparisons;
+  const pairSelected=Boolean(techA&&techB);
   const categories=(data?.jobTypes??[]).filter(item=>item.jobs>0);
   function changeTab(next:View){setView(next);setShowJobs(75);}
   const sortColumns:Array<{key:SortKey;label:string}>=[
@@ -183,7 +209,7 @@ export default function TechnicianPeerComparisons(){
       </form>
       <div style={{marginTop:12,display:"flex",gap:9,flexWrap:"wrap",alignItems:"end"}}>
         <label style={{display:"grid",gap:5,fontSize:12,fontWeight:750}}>First technician
-          <select value={techA} style={{...input,minWidth:185}} onChange={e=>{setTechA(e.target.value);setShowJobs(75);}}>
+          <select value={techA} style={{...input,minWidth:185}} onChange={e=>{setTechA(e.target.value);if(e.target.value===techB)setTechB("");setShowJobs(75);}}>
             <option value="">All technicians</option>{choices.map(([id,name])=><option key={id} value={id}>{name}</option>)}
           </select>
         </label>
@@ -203,7 +229,10 @@ export default function TechnicianPeerComparisons(){
         </label>
         <button type="button" style={light} onClick={()=>{setTechA("");setTechB("");setCategory("");setQuery("");setShowJobs(75);}}>Clear filters</button>
       </div>
-      <Info>Filtering technicians does not change the underlying peer benchmarks: each mechanic is compared to the other technicians who did the same type of work. Date ranges use saved labor dates and are limited to 366 days.</Info>
+      <Info>{pairSelected
+        ?"Head-to-head comparison: each selected technician is compared ONLY with the other selected technician on shared job types or exact matching saved repair descriptions."
+        :"With fewer than two technicians selected, each mechanic is compared to all other eligible technicians who did the same type of work."}
+        {" "}Date ranges use saved labor dates and are limited to 366 days.</Info>
     </section>
     {error&&<p role="alert" style={{...card,padding:15,color:"#b91c1c",borderColor:"#fecaca"}}>{error}</p>}
     {!data&&!error&&<p role="status" style={{padding:20,color:"#68746f"}}>Loading completed job comparisons…</p>}
@@ -229,6 +258,7 @@ export default function TechnicianPeerComparisons(){
       <nav className="tech-peer-no-print" aria-label="Technician productivity reporting views" style={{display:"flex",gap:8,marginBottom:13,flexWrap:"wrap"}}>
         {([
           ["peers","Same Job Types"],
+          ["exact","Same Repair Description"],
           ["shared","Same Exact Work Order"],
           ["jobs","All Work Order Labor"],
         ] as Array<[View,string]>).map(([name,label])=><button key={name} type="button" style={view===name?button:light} onClick={()=>changeTab(name)} aria-pressed={view===name}>{label}</button>)}
