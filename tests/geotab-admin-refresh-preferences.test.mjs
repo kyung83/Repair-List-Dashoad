@@ -60,8 +60,8 @@ test('next scheduled interval is UTC-based and always in the future',()=>{
 
 test('the existing breakdown, shift, DVIR and other scheduled work remains independent',()=>{
   const worker=src('worker/index.ts');
-  assert.match(worker,/checkBreakdownRolling\(env,controller.scheduledTime\)/);
-  assert.match(worker,/processDueMaintenanceShiftSummaries\(env.DB,controller.scheduledTime\)/);
+  assert.match(worker,/checkBreakdownRolling\(env,\s*controller.scheduledTime\)/);
+  assert.match(worker,/processDueMaintenanceShiftSummaries\(env.DB,\s*controller.scheduledTime\)/);
   assert.match(worker,/syncGeotabDvir\(env\)/);
   assert.match(worker,/syncGeotabFleetMaster\(env\)/);
   assert.match(worker,/runTuneupAutomation\(env.DB\)/);
