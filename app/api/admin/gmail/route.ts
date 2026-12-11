@@ -9,6 +9,7 @@ import {
   clearGmailConnection,
   clearGmailOAuthClient,
   getGmailRuntimeCredentialMetadata,
+  getGmailSenderChangeHistory,
   saveGmailOAuthClient,
 } from '@/lib/gmail-runtime-credentials';
 import {
@@ -29,13 +30,15 @@ function redirectUri(request: Request) {
 }
 
 async function statusPayload(request: Request) {
-  const [credentials, recipient] = await Promise.all([
+  const [credentials, recipient, accountHistory] = await Promise.all([
     getGmailRuntimeCredentialMetadata(env.DB),
     getBreakdownEmailRecipient(env.DB),
+    getGmailSenderChangeHistory(env.DB),
   ]);
   return {
     ...credentials,
-    sender: GMAIL_BREAKDOWN_SENDER,
+    sender: credentials.connectedEmail || GMAIL_BREAKDOWN_SENDER,
+    accountHistory,
     recipient,
     defaultRecipient: DEFAULT_BREAKDOWN_EMAIL_RECIPIENT,
     redirectUri: redirectUri(request),
@@ -104,9 +107,9 @@ export async function POST(request: Request) {
       }).format(new Date());
       await sendGmailRuntimeEmail({
         to: recipient,
-        subject: 'Breakdown Email Test - Jerry Tomaski',
-        text: `Norlow breakdown email is connected.\n\nFrom: ${GMAIL_BREAKDOWN_SENDER}\nTo: ${recipient}\nSent: ${sentAt}`,
-        html: `<p><strong>Norlow breakdown email is connected.</strong></p><p>From: ${GMAIL_BREAKDOWN_SENDER}<br>To: ${recipient}<br>Sent: ${sentAt}</p>`,
+        subject: 'Breakdown Email Test - Northern Logistics',
+        text: `Northern breakdown email is connected.\n\nFrom: ${status.connectedEmail}\nTo: ${recipient}\nSent: ${sentAt}`,
+        html: `<p><strong>Northern breakdown email is connected.</strong></p><p>From: ${status.connectedEmail}<br>To: ${recipient}<br>Sent: ${sentAt}</p>`,
       });
       return Response.json({ ok: true, message: `Test email sent to ${recipient}.` });
     }
