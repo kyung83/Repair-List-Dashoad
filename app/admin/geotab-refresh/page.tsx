@@ -77,7 +77,7 @@ export default function GeotabRefreshSettingsPage(){
     <input id="gps-reason" maxLength={250} disabled={Boolean(busy)} value={reason} onChange={e=>setReason(e.target.value)} placeholder="Example: Busy-season truck swaps" style={{padding:11,borderRadius:9,border:"1px solid #a8b9b0",fontSize:14}}/>
    </div>
    <div style={{display:"flex",gap:10,marginTop:18,flexWrap:"wrap"}}>
-    <button type="button" disabled={Boolean(busy)||Number(minutes)===settings.minutes} style={{...button,opacity:Boolean(busy)||Number(minutes)===settings.minutes?.5:1}} onClick={()=>void save()}>{busy==="save"?"Saving…":"Save refresh schedule"}</button>
+    <button type="button" disabled={Boolean(busy)||Number(minutes)===settings.minutes} style={{...button,opacity:(Boolean(busy)||Number(minutes)===settings.minutes)?0.5:1}} onClick={()=>void save()}>{busy==="save"?"Saving…":"Save refresh schedule"}</button>
     <button type="button" disabled={Boolean(busy)} onClick={()=>void refreshNow()} style={secondary}>{busy==="refresh"?"Refreshing…":"Run location refresh now"}</button>
    </div>
    <p style={{fontSize:12,color:"#607268",lineHeight:1.6,marginTop:16}}>
