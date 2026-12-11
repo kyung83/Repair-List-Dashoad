@@ -114,11 +114,23 @@ async function prepareReceiptFile(file:File,index:number){
   }
 }
 
+function normalizePhoneReceiptType(file:File){
+  const reported=String(file.type||'').toLowerCase();
+  if(reported&&reported!=='application/octet-stream')return file;
+  const extension=file.name.toLowerCase().split('.').pop()||'';
+  const inferred:Record<string,string>={
+    jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',
+    heic:'image/heic',heif:'image/heif',
+  };
+  const type=inferred[extension];
+  return type?new File([file],file.name,{type,lastModified:file.lastModified}):file;
+}
+
 async function prepareReceiptFiles(files:File[]){
   const selected=files.slice(0,3);
   const prepared:File[]=[];
   for(let index=0;index<selected.length;index+=1){
-    const file=selected[index];
+    const file=normalizePhoneReceiptType(selected[index]);
     try{
       prepared.push(await prepareReceiptFile(file,index));
     }catch(error){
