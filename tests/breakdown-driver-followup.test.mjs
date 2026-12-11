@@ -37,12 +37,13 @@ test('driver second screen has exactly Tech Has Arrived, Upload Receipt, and one
   assert.match(page,/Receipt upload is optional/);
 });
 
-test('an already rolling or closed breakdown automatically returns to a fresh report form',async()=>{
+test('driver stays on receipt upload after Rolling, but closed or cleared breakdowns return to a fresh report',async()=>{
   const page=await read('app/report-breakdown/driver-followup.tsx');
-  assert.match(page,/payload\.breakdown\.rollingAt\|\|payload\.breakdown\.closed/);
-  assert.match(page,/payload\.breakdown\.status==='not_breakdown'/);
+  assert.match(page,/if\(payload\.breakdown\.closed\|\|payload\.breakdown\.status==='not_breakdown'/);
+  assert.doesNotMatch(page,/payload\.breakdown\.rollingAt\|\|payload\.breakdown\.closed/);
   assert.match(page,/payload\.breakdown\.status==='complete'/);
   assert.match(page,/onReportAnother\(\);\n\s+return;/);
+  assert.match(page,/If you have a receipt, upload it here before the office closes the breakdown/);
 });
 
 test('tech arrival and rolling send idempotent replies to the original breakdown email thread',async()=>{
