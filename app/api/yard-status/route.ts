@@ -79,7 +79,7 @@ export async function GET(request:Request){
       byEquipment,
       sync:{
         status:health.status==='healthy'?'ok':'warning',
-        message:'Yard routing is using the persistent Geotab LogRecord feed and last-known-good location state.',
+        message:'Yard routing uses the Geotab GPS feed. Customer-zone and city/state labels are cached separately for equipment outside the yards.',
         positions:health.summary.locationKnown,
         clare:counts.clare,cadillac:counts.cadillac,gr:counts.gr,taylor:counts.taylor,boyne:counts.boyne,outside:counts.outside,
         clareZoneFound:Boolean(zones.get('clare')?.geotab_zone_id),cadillacZoneFound:Boolean(zones.get('cadillac')?.geotab_zone_id),
