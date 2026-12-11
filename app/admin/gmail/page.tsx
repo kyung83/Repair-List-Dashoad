@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 
+type SenderChange = {id:number;previousEmail:string;newEmail:string;changedAt:string;changedBy:string};
 type GmailStatus = {
+  accountHistory: SenderChange[];
   configured: boolean;
   connected: boolean;
   clientId: string;
@@ -98,6 +100,7 @@ export default function GmailConnectionPage() {
   }
 
   async function connectGmail() {
+    if (status?.connected && !window.confirm('Choose a different Northern Google account? Your current Gmail connection will stay active unless Google authorizes the replacement successfully. The new account will send breakdown emails and technician shift summaries.')) return;
     setBusy('connect'); setMessage('');
     try {
       const response = await fetch('/api/admin/gmail/authorize', { method: 'POST' });
@@ -132,8 +135,8 @@ export default function GmailConnectionPage() {
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 15, alignItems: 'flex-start', flexWrap: 'wrap' }}>
         <div>
           <div style={{ fontSize: 11, fontWeight: 950, letterSpacing: '.12em', color: connected ? '#25713c' : '#9a6508' }}>DIAGNOSTICS · BREAKDOWN EMAIL</div>
-          <h2 style={{ margin: '6px 0 0', fontSize: 23, color: '#102238' }}>{connected ? 'Jerry Gmail is connected' : 'Connect Jerry Gmail'}</h2>
-          <p style={copy}>{connected ? 'New breakdowns and provider/ETA updates will send through the authenticated Gmail account.' : 'This replaces the unverified Cloudflare sender with the real Northern Google Workspace mailbox.'}</p>
+          <h2 style={{ margin: '6px 0 0', fontSize: 23, color: '#102238' }}>{connected ? 'Google sender connected' : 'Connect a Northern Google account'}</h2>
+          <p style={copy}>{connected ? 'Breakdowns, provider/ETA updates and technician shift summaries use the Google account shown below.' : 'Connect a verified Northern Google Workspace account to send breakdown and shop email.'}</p>
         </div>
         {connected && <button type="button" disabled={Boolean(busy)} onClick={() => void action('test')} style={primaryButton}>{busy === 'test' ? 'Sending…' : 'Send test email'}</button>}
       </div>
@@ -169,7 +172,11 @@ export default function GmailConnectionPage() {
           <strong style={{ fontSize: 15 }}>Google sender setup</strong>
           <div style={detail}><span>Sender</span><strong>{status?.sender || 'Jtomaski@norloworld.com'}</strong></div>
           <div style={detail}><span>OAuth</span><strong>{status?.configured ? 'Configured' : 'Not configured'}</strong></div>
-          <p style={smallCopy}>You normally do not need to change this after Gmail is connected. The recipient above can be changed independently for testing.</p>
+          <p style={smallCopy}>The sending mailbox can be changed without replacing the OAuth client or the breakdown recipient. It also sends technician shift summary emails.</p>
+          <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+            {status?.configured&&<button type="button" disabled={Boolean(busy)} style={primaryButton} onClick={()=>void connectGmail()}>{busy==='connect'?'Opening Google…':connected?'Change Google account':'Connect Google account'}</button>}
+          </div>
+          {connected&&<p style={{...smallCopy,margin:'2px 0 0'}}>Google will let you choose another Northern account (@norloworld.com). Your existing connection stays active until the new account is authorized successfully. Send a test email afterward.</p>}
         </div>
 
         <div style={formCard}>
@@ -195,12 +202,15 @@ export default function GmailConnectionPage() {
             </div>
           </> : <>
             <div style={{ padding: 12, border: '1px solid #d6e0e7', borderRadius: 9, background: '#f9fbfc' }}><strong>OAuth client saved</strong><div style={{ marginTop: 4, fontSize: 12, color: '#60717f', overflowWrap: 'anywhere' }}>{status?.clientId}</div></div>
-            {!connected && <button type="button" disabled={Boolean(busy)} onClick={() => void connectGmail()} style={primaryButton}>{busy === 'connect' ? 'Opening Google…' : 'Connect Jtomaski Gmail'}</button>}
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button type="button" disabled={Boolean(busy)} onClick={() => setEditingClient(true)}>Replace OAuth client</button>
-              {connected && <button type="button" disabled={Boolean(busy)} onClick={() => void action('disconnect')}>Disconnect Gmail</button>}
-              <button type="button" disabled={Boolean(busy)} onClick={() => void action('clear-client')} style={dangerButton}>Remove OAuth setup</button>
-            </div>
+            <details style={{borderTop:'1px solid #e1e8e3',paddingTop:10}}>
+              <summary style={{cursor:'pointer',fontWeight:850,fontSize:12,color:'#50665d'}}>Advanced Google connection options</summary>
+              <p style={smallCopy}>These options can interrupt breakdown and shift emails. Use Change Google account above for a normal sender change. Replacing OAuth credentials is only for Google Cloud client changes.</p>
+              <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+                <button type="button" disabled={Boolean(busy)} onClick={() => setEditingClient(true)}>Replace OAuth client</button>
+                {connected && <button type="button" disabled={Boolean(busy)} onClick={() => void action('disconnect')}>Disconnect Gmail</button>}
+                <button type="button" disabled={Boolean(busy)} onClick={() => void action('clear-client')} style={dangerButton}>Remove OAuth setup</button>
+              </div>
+            </details>
           </>}
         </div>
       </div>
