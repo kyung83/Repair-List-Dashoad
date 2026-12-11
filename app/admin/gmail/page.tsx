@@ -76,6 +76,7 @@ export default function GmailConnectionPage() {
       setMessage('Enter the Google OAuth Client ID and Client Secret first.');
       return;
     }
+    if (status?.connected && !window.confirm('Replacing the Google OAuth client with different credentials will disconnect the current Gmail sender until Google authorizes it again. To change only the sending Google account, use Change Google account instead. Continue?')) return;
     setBusy('save'); setMessage('');
     try {
       const result = await post({ action: 'save-client', clientId, clientSecret });
