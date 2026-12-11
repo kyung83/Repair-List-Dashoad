@@ -65,11 +65,12 @@ test('Repair Board uses cached labels for rows, drawer and search and no live Ge
   assert.match(service,/GetAddresses/);
   const rollingBlock=schedule.slice(schedule.indexOf("if (controller.cron === '*/30 * * * *')"),schedule.indexOf("if (controller.cron === '*/5 * * * *')"));
   const twoHourBlock=schedule.slice(schedule.indexOf("if (controller.cron === '0 */2 * * *')"));
-  assert.doesNotMatch(rollingBlock,/syncGeotabOutsideYardLocations/);
   assert.match(rollingBlock,/checkBreakdownRolling/);
-  assert.match(twoHourBlock,/syncGeotabGpsFeed\(env\)/);
-  assert.match(twoHourBlock,/syncGeotabOutsideYardLocations\(env\)/);
-  assert.ok(twoHourBlock.indexOf('syncGeotabGpsFeed(env)')<twoHourBlock.indexOf('syncGeotabOutsideYardLocations(env)'));
+  assert.match(rollingBlock,/geotabLocationRefreshDue\(env,controller.cron,controller.scheduledTime\)/);
+  assert.match(twoHourBlock,/geotabLocationRefreshDue\(env,controller.cron,controller.scheduledTime\)/);
+  assert.match(schedule,/async function runScheduledGeotabLocations/);
+  assert.ok(schedule.indexOf('feed=await syncGeotabGpsFeed(env)')<schedule.indexOf('outsideLocations=await syncGeotabOutsideYardLocations(env)'));
+  assert.match(schedule,/geotabRefreshDue\(cron,scheduledTime,minutes\)/);
   assert.match(migration,/outside_city/);
   assert.match(migration,/outside_region/);
   assert.match(migration,/outside_zone_name/);
