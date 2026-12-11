@@ -63,8 +63,13 @@ test('Repair Board uses cached labels for rows, drawer and search and no live Ge
   assert.match(service,/BATCH_SIZE=20/);
   assert.match(service,/typeName:'ZoneType'/);
   assert.match(service,/GetAddresses/);
-  assert.match(schedule,/if \(controller.cron === '\*\/30 \* \* \* \*'\)/);
-  assert.match(schedule,/syncGeotabOutsideYardLocations\(env\)/);
+  const rollingBlock=schedule.slice(schedule.indexOf("if (controller.cron === '*/30 * * * *')"),schedule.indexOf("if (controller.cron === '*/5 * * * *')"));
+  const twoHourBlock=schedule.slice(schedule.indexOf("if (controller.cron === '0 */2 * * *')"));
+  assert.doesNotMatch(rollingBlock,/syncGeotabOutsideYardLocations/);
+  assert.match(rollingBlock,/checkBreakdownRolling/);
+  assert.match(twoHourBlock,/syncGeotabGpsFeed\(env\)/);
+  assert.match(twoHourBlock,/syncGeotabOutsideYardLocations\(env\)/);
+  assert.ok(twoHourBlock.indexOf('syncGeotabGpsFeed(env)')<twoHourBlock.indexOf('syncGeotabOutsideYardLocations(env)'));
   assert.match(migration,/outside_city/);
   assert.match(migration,/outside_region/);
   assert.match(migration,/outside_zone_name/);
