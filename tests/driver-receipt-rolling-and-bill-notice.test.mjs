@@ -20,18 +20,18 @@ test('driver sees explicit separate BILL app requirement and coaching consequenc
   assert.match(driver,/It does not upload it to BILL/);
 });
 
-test('upload does not wait for receipt AI reading, and success means pages saved',()=>{
-  assert.match(server,/import \{ env, waitUntil \} from 'cloudflare:workers'/);
-  assert.match(server,/waitUntil\(\(async\(\)=>\{/);
-  assert.match(server,/readOutsideWorkInvoice\(ai,env\.DB,files\)/);
+test('upload is image-only, with success confirmed after a saved page',()=>{
+  assert.match(server,/import \{ env \} from 'cloudflare:workers'/);
+  assert.doesNotMatch(server,/waitUntil|readOutsideWorkInvoice/);
+  assert.match(server,/ai_status='manual_review'/);
   assert.match(route,/if\(!breakdown\.receipt\.uploaded\)/);
   const store=server.indexOf('await replaceReceiptPages(receipt.id,breakdownId,files)');
-  const scheduled=server.indexOf('waitUntil((async()=>{');
-  assert.ok(store>=0&&scheduled>store);
+  const status=server.lastIndexOf("ai_status='manual_review'");
+  assert.ok(store>=0&&status>store);
 });
 
 test('replacement images are uploaded before previous R2 objects are deleted',()=>{
-  const body=server.slice(server.indexOf('async function replaceReceiptPages('),server.indexOf('async function saveReading('));
+  const body=server.slice(server.indexOf('async function replaceReceiptPages('),server.indexOf('export async function uploadAndReadDriverBreakdownReceipt('));
   const newImage=body.indexOf('await env.FILES.put(key,bytes');
   const commit=body.indexOf('await env.DB.batch(statements)');
   const deleteOld=body.indexOf('await env.FILES.delete(page.object_key)');
