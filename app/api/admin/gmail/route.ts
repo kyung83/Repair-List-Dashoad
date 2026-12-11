@@ -76,7 +76,14 @@ export async function POST(request: Request) {
       if (!clientId || !clientSecret) return Response.json({ error: 'Google OAuth Client ID and Client Secret are required.' }, { status: 400 });
       if (clientId.length > 500 || clientSecret.length > 1000) return Response.json({ error: 'Google OAuth credential input is too long.' }, { status: 400 });
       await saveGmailOAuthClient(env.DB, env, clientId, clientSecret, auth.user.id);
-      return Response.json({ ok: true, message: 'Google OAuth client saved. Connect Gmail next.', status: await statusPayload(request) });
+      const updatedStatus=await statusPayload(request);
+      return Response.json({
+        ok: true,
+        message: updatedStatus.connected
+          ? 'Google OAuth client verified. Your existing Gmail account remains connected.'
+          : 'Google OAuth client saved. Connect a Google account next.',
+        status: updatedStatus,
+      });
     }
 
     if (action === 'save-recipient') {
