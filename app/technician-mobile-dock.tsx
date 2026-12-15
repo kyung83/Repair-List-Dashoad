@@ -32,6 +32,7 @@ function Icon({name}:{name:"board"|"work"|"unit"|"more"}){
 export default function TechnicianMobileDock(){
   const pathname=usePathname();
   const[user,setUser]=useState<ShopUser|null>(null);
+  const[navigationResolved,setNavigationResolved]=useState(false);
   const[timer,setTimer]=useState<ActiveTimer|null>(null);
   const[now,setNow]=useState(Date.now());
   const[moreOpen,setMoreOpen]=useState(false);
@@ -39,18 +40,25 @@ export default function TechnicianMobileDock(){
   const shopRoute=pathname==="/shop"||pathname.startsWith("/shop/");
 
   useEffect(()=>{
-    if(hidden){setUser(null);setTimer(null);return;}
+    if(hidden){setUser(null);setTimer(null);setNavigationResolved(false);return;}
     let cancelled=false;
     async function load(){
       try{
         const response=await fetch("/api/shop",{cache:"no-store"});
+        if(response.status===401){
+          if(!cancelled){setUser(null);setTimer(null);}
+          return;
+        }
         if(!response.ok)throw new Error("Shop unavailable");
         const payload=await response.json() as ShopPayload;
         if(cancelled)return;
         setUser(payload.user??null);
         setTimer(payload.activeTimer??null);
       }catch{
-        if(!cancelled){setUser(null);setTimer(null);}
+        // A transient shop refresh failure must not switch a working user to desktop navigation.
+        if(!cancelled)setTimer(null);
+      }finally{
+        if(!cancelled)setNavigationResolved(true);
       }
     }
     void load();
@@ -62,10 +70,12 @@ export default function TechnicianMobileDock(){
 
   const enabled=Boolean(shopRoute||user&&(user.role==="mechanic"||user.technicianId));
   useEffect(()=>{
-    if(enabled&&!hidden)document.body.classList.add("technician-mobile-enabled");
-    else document.body.classList.remove("technician-mobile-enabled");
-    return()=>document.body.classList.remove("technician-mobile-enabled");
-  },[enabled,hidden]);
+    document.body.classList.toggle("technician-mobile-enabled",enabled&&!hidden);
+    // Mobile CSS hides the desktop sidebar by default, including before hydration.
+    // Reveal it only for a resolved user who needs the traditional sidebar.
+    document.body.classList.toggle("technician-mobile-sidebar-ready",navigationResolved&&!enabled&&!hidden);
+    return()=>document.body.classList.remove("technician-mobile-enabled","technician-mobile-sidebar-ready");
+  },[enabled,hidden,navigationResolved]);
 
   useEffect(()=>{setMoreOpen(false);},[pathname]);
   const manager=user?.role==="manager"||user?.role==="admin";

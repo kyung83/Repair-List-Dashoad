@@ -77,3 +77,19 @@ test('PM and annual inspection stays on existing workflow but gains guided phone
   assert.match(css,/\.tech-shop-shell \.easy-result-grid\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)!important/);
   assert.match(css,/\.tech-shop-shell \.easy-check-nav\{position:sticky;bottom:82px/);
 });
+
+
+test('mobile reload never paints the desktop sidebar while working-user navigation initializes',async()=>{
+  const[dock,css]=await Promise.all([
+    read('app/technician-mobile-dock.tsx'),
+    read('app/technician-mobile-dock.css'),
+  ]);
+  assert.match(dock,/\[navigationResolved,setNavigationResolved\]=useState\(false\)/);
+  assert.match(dock,/classList\.toggle\("technician-mobile-sidebar-ready",navigationResolved&&!enabled&&!hidden\)/);
+  assert.match(dock,/finally\{\s*if\(!cancelled\)setNavigationResolved\(true\)/);
+  const mobile=css.slice(css.indexOf('@media(max-width:900px){'),css.indexOf('@media(max-width:420px){'));
+  assert.match(mobile,/body:not\(\.technician-mobile-sidebar-ready\) \.app-sidebar\{display:none!important\}/);
+  assert.match(mobile,/body:not\(\.technician-mobile-sidebar-ready\) \.app-shell-content\{margin-left:0!important;transition:none\}/);
+  assert.match(mobile,/body:not\(\.technician-mobile-sidebar-ready\) \.app-sidebar \+ \.app-shell-content\{padding-bottom:calc\(84px \+ env\(safe-area-inset-bottom\)\)!important\}/);
+  assert.match(dock,/catch\{\s*\/\/ A transient shop refresh failure[^\n]*\n\s*if\(!cancelled\)setTimer\(null\)/);
+});
