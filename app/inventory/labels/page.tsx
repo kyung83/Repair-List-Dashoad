@@ -70,11 +70,23 @@ export default function PartBarcodeLabels(){
   return()=>{live=false;};
  },[]);
 
- const rows=useMemo(()=>!data?[]:data.parts.flatMap(part=>(part.warehouseStocks??[])
-  .filter(stock=>stock.warehouseCode===warehouse &&
-    (part.warehouseStatuses?.[warehouse]??stock.warehouseStatus??"active")==="active")
-  .map(stock=>({part,stock,key:keyFor(part.id,warehouse)})))
-  .sort((a,b)=>a.part.partNumber.localeCompare(b.part.partNumber,undefined,{numeric:true})),[data,warehouse]);
+ // A warehouse can have multiple stock variants for one catalog part.
+ // Print one stable part label per warehouse, not one accidental duplicate for
+ // every stock variant. Combine all recorded bin locations for context.
+ const rows=useMemo(()=>{
+   if(!data)return [];
+   const unique:Array<{part:Part;stock:Stock;key:string}>=[];
+   for(const part of data.parts){
+     const stocks=(part.warehouseStocks??[]).filter(stock=>stock.warehouseCode===warehouse&&
+       (part.warehouseStatuses?.[warehouse]??stock.warehouseStatus??"active")==="active");
+     if(!stocks.length)continue;
+     const bins=[...new Set(stocks.flatMap(stock=>String(stock.binLocation||"").split(/\r?\n/)
+       .map(value=>value.trim()).filter(Boolean)))];
+     unique.push({part,stock:{...stocks[0],binLocation:bins.join(" / ")},
+       key:keyFor(part.id,warehouse)});
+   }
+   return unique.sort((a,b)=>a.part.partNumber.localeCompare(b.part.partNumber,undefined,{numeric:true}));
+ },[data,warehouse]);
  const filtered=useMemo(()=>rows.filter(row=>[row.part.partNumber,row.part.description,row.stock.binLocation||"",partBarcodeValue(row.part.id)]
   .join(" ").toLowerCase().includes(query.trim().toLowerCase())),[rows,query]);
  const checked=new Set(selected);
