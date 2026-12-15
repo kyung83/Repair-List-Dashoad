@@ -86,8 +86,27 @@ export default function PartBarcodeLabels(){
  function printLabels(){
   if(!printable.length){setNotice("Choose at least one part to print.");return;}
   if(labelRows.length>300){setNotice("Print up to 300 labels at once. Reduce copies or selections.");return;}
-  setNotice("");
-  window.print();
+  // Print in an isolated document. Printing the dashboard itself can produce
+  // blank pages because its navigation and toolbars remain in the layout.
+  const printArea=document.querySelector(".barcode-print-page");
+  if(!printArea){setNotice("Label preview is unavailable. Reload Inventory and try again.");return;}
+  const popup=window.open("","_blank","width=900,height=720");
+  if(!popup){setNotice("The browser blocked the label print window. Allow pop-ups for Northern, then try again.");return;}
+  const screenStyles=`
+   @media screen{
+     body{padding:15px;background:#f4f6f4;}
+     .barcode-print-page{display:grid!important;position:static!important;grid-template-columns:${sheet?"repeat(3,2.625in)":"repeat(2, "+formats[format].width+")"}!important;gap:10px!important;width:auto!important}
+     .barcode-print-item{border:1px dashed #b3c3b7!important;background:white!important}
+   }
+  `;
+  popup.document.open();
+  popup.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width,initial-scale=1"/>
+    <title>Northern Parts Barcode Labels</title><style>${printStyles}\n${screenStyles}</style></head>
+    <body>${printArea.outerHTML}</body></html>`);
+  popup.addEventListener("load",()=>{popup.focus();popup.print();},{once:true});
+  popup.document.close();
+  setNotice(`Opened ${labelRows.length} printable labels for ${currentWarehouse?.name||warehouse}. Select your printer and exact label size in the print dialog.`);
  }
  function changeFormat(next:Format){setFormat(next);try{window.localStorage.setItem("northern-part-label-format",next);}catch{/* optional */}}
  const sheet=format==="sheet";
@@ -154,7 +173,7 @@ export default function PartBarcodeLabels(){
       <button type="button" onClick={selectFiltered} style={button}>Select matching ({filtered.length})</button>
       <button type="button" onClick={()=>{setSelected([]);setNotice("");}} style={button}>Clear selection</button>
       <button type="button" onClick={printLabels} disabled={!labelRows.length||labelRows.length>300}
-        style={{...button,background:"#1f604b",color:"white",opacity:!labelRows.length||labelRows.length>300?.5:1}}>
+        style={{...button,background:"#1f604b",color:"white",opacity:(!labelRows.length||labelRows.length>300)?0.5:1}}>
         Print {labelRows.length} label{labelRows.length===1?"":"s"}
       </button>
       <strong style={{fontSize:12}}>{printable.length} parts selected</strong>
