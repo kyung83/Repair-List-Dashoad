@@ -53,12 +53,17 @@ export default function PartBarcodeLabels(){
   ]).then(([inventory,assignment])=>{
    if(!live)return;
    setData(inventory);
+   const selectedPart=inventory.parts.find(part=>part.id===requestedPart);
+   const availablePartStock=selectedPart?.warehouseStocks?.find(stock=>
+     (selectedPart.warehouseStatuses?.[stock.warehouseCode]??stock.warehouseStatus??"active")==="active");
    const chosen=inventory.warehouses.some(item=>item.code===requested)?requested
+    :availablePartStock?.warehouseCode&&inventory.warehouses.some(item=>item.code===availablePartStock.warehouseCode)?availablePartStock.warehouseCode
     :inventory.warehouses.some(item=>item.code===assignment.warehouseCode)?assignment.warehouseCode
     :(inventory.warehouses[0]?.code||"");
    setWarehouse(chosen);
-   if(Number.isSafeInteger(requestedPart)&&requestedPart>0&&inventory.parts.some(part=>part.id===requestedPart
-    &&part.warehouseStocks?.some(stock=>stock.warehouseCode===chosen&&stock.warehouseStatus!=="archived"&&stock.warehouseStatus!=="removed")))
+   if(Number.isSafeInteger(requestedPart)&&requestedPart>0&&selectedPart?.warehouseStocks?.some(stock=>
+     stock.warehouseCode===chosen &&
+     (selectedPart.warehouseStatuses?.[chosen]??stock.warehouseStatus??"active")==="active"))
      setSelected([keyFor(requestedPart,chosen)]);
   }).catch(e=>{if(live)setError(e instanceof Error?e.message:"Unable to load inventory.");})
    .finally(()=>{if(live)setLoading(false);});
