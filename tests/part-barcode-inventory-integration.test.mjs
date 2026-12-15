@@ -67,6 +67,24 @@ test('Inventory uses its existing catalog and supports single, bulk, thermal and
  assert.doesNotMatch(labels,/fetch\(["']\/api\/inventory["'],\{method:"POST"/);
 });
 
+test('iPhone camera scanning falls back to a bundled decoder and never posts inventory during scanning',()=>{
+ const scanner=src('app/shop/part-barcode-scanner.tsx');
+ const pkg=JSON.parse(src('package.json'));
+ const lock=JSON.parse(src('package-lock.json'));
+ assert.match(scanner,/import\("@zxing\/browser"\)/);
+ assert.match(scanner,/import\("@zxing\/library"\)/);
+ assert.match(scanner,/decodeFromStream/);
+ assert.match(scanner,/BarcodeFormat\.CODE_39/);
+ assert.match(scanner,/playsInline muted autoPlay/);
+ assert.match(scanner,/sessionRef\.current/);
+ assert.match(scanner,/scanRef\.current\(value\)/);
+ assert.doesNotMatch(scanner,/fetch\(["']\/api\/shop/);
+ assert.equal(pkg.dependencies['@zxing/browser'],'0.1.5');
+ assert.equal(pkg.dependencies['@zxing/library'],'0.21.3');
+ assert.equal(lock.packages[''].dependencies['@zxing/browser'],'0.1.5');
+ assert.equal(lock.packages['node_modules/@zxing/library'].version,'0.21.3');
+});
+
 test('technician scan finds, verifies and then uses the existing stock deduction, shortage and audit path',()=>{
  const scanner=src('app/shop/part-barcode-scanner.tsx');
  const technician=src('app/shop/technician-repair-tools-v2.tsx');

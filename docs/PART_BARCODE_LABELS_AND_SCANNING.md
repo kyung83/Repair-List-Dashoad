@@ -37,7 +37,7 @@ The internally printed Code 39 value is **`NL-P-<existing-part-ID>`** (for examp
 Manufacturer UPC/EAN or other vendor codes work only if their decoded value matches an existing part number or existing cross-reference. Configure those in **Inventory → Part Details → Cross-References**. Ambiguous matches are refused instead of guessing or charging the wrong part.
 
 ## Browser compatibility
-The camera button uses the built-in secure-context `BarcodeDetector` API. Some Safari/iPad and Firefox versions do **not** offer this feature. In those cases the scanner explains that camera scanning is unavailable and the Bluetooth/USB or manual barcode input still works. Do not claim that camera scanning works on every tablet until that tablet and browser are tested.
+The **Use camera** button first uses the browser's `BarcodeDetector` when available. On iPhone/iPad Safari and browsers without that API, it automatically loads a bundled ZXing barcode decoder and scans from the same rear-camera video stream. No external barcode processing service is used. Grant camera permission when prompted. Barcode scanning only looks up a part; the technician still confirms **Apply Part** to change inventory. Camera access and printed-label scan quality must be checked on each device; Bluetooth/USB scanning and typed codes remain available as backups.
 
 ## Stock and security boundaries
 - Labels are printed only for active, warehouse-tracked stocked parts. One-time/non-stock purchases remain in their existing Parts Desk workflow.
