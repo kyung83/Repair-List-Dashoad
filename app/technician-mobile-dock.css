@@ -1,6 +1,11 @@
 .tech-mobile-dock,.tech-active-work-ribbon,.tech-mobile-more{display:none}
 
 @media(max-width:900px){
+  /* First paint: the working-user dock owns mobile navigation unless a
+     resolved non-dock user explicitly needs the sidebar. */
+  body:not(:has([data-mobile-sidebar-ready])) .app-sidebar{display:none!important}
+  body:not(:has([data-mobile-sidebar-ready])) .app-shell-content{margin-left:0!important;transition:none!important}
+  body:has(.tech-mobile-dock) .app-shell-content{padding-bottom:calc(84px + env(safe-area-inset-bottom))!important}
   body.technician-mobile-enabled .app-sidebar{display:none!important}
   body.technician-mobile-enabled .app-shell-content{margin-left:0!important;padding-bottom:calc(84px + env(safe-area-inset-bottom))!important}
 

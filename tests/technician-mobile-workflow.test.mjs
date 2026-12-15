@@ -77,3 +77,19 @@ test('PM and annual inspection stays on existing workflow but gains guided phone
   assert.match(css,/\.tech-shop-shell \.easy-result-grid\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)!important/);
   assert.match(css,/\.tech-shop-shell \.easy-check-nav\{position:sticky;bottom:82px/);
 });
+
+test('mobile first paint never flashes the sidebar before the working manager role resolves',async()=>{
+  const[dock,css,layout]=await Promise.all([
+    read('app/technician-mobile-dock.tsx'),
+    read('app/technician-mobile-dock.css'),
+    read('app/layout.tsx'),
+  ]);
+  assert.match(layout,/import "\.\/technician-mobile-dock\.css"/);
+  assert.match(css,/@media\(max-width:900px\)\{[\s\S]*?body:not\(:has\(\[data-mobile-sidebar-ready\]\)\) \.app-sidebar\{display:none!important\}/);
+  assert.match(css,/body:not\(:has\(\[data-mobile-sidebar-ready\]\)\) \.app-shell-content\{margin-left:0!important;transition:none!important\}/);
+  assert.match(dock,/const\[navigationResolved,setNavigationResolved\]=useState\(false\)/);
+  assert.match(dock,/finally\{\s*if\(!cancelled\)setNavigationResolved\(true\)/);
+  assert.match(dock,/if\(!enabled\)return navigationResolved\?<span hidden data-mobile-sidebar-ready="true"\/>:null/);
+  assert.match(dock,/user\.role==="mechanic"\|\|user\.technicianId/);
+  assert.match(dock,/catch\{\s*\/\/ Keep the last known navigation role[^\n]*\n\s*if\(!cancelled\)setTimer\(null\)/);
+});

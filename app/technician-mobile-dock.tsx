@@ -32,6 +32,7 @@ function Icon({name}:{name:"board"|"work"|"unit"|"more"}){
 export default function TechnicianMobileDock(){
   const pathname=usePathname();
   const[user,setUser]=useState<ShopUser|null>(null);
+  const[navigationResolved,setNavigationResolved]=useState(false);
   const[timer,setTimer]=useState<ActiveTimer|null>(null);
   const[now,setNow]=useState(Date.now());
   const[moreOpen,setMoreOpen]=useState(false);
@@ -39,7 +40,7 @@ export default function TechnicianMobileDock(){
   const shopRoute=pathname==="/shop"||pathname.startsWith("/shop/");
 
   useEffect(()=>{
-    if(hidden){setUser(null);setTimer(null);return;}
+    if(hidden){setUser(null);setTimer(null);setNavigationResolved(false);return;}
     let cancelled=false;
     async function load(){
       try{
@@ -50,7 +51,10 @@ export default function TechnicianMobileDock(){
         setUser(payload.user??null);
         setTimer(payload.activeTimer??null);
       }catch{
-        if(!cancelled){setUser(null);setTimer(null);}
+        // Keep the last known navigation role if a background refresh fails.
+        if(!cancelled)setTimer(null);
+      }finally{
+        if(!cancelled)setNavigationResolved(true);
       }
     }
     void load();
@@ -86,7 +90,11 @@ export default function TechnicianMobileDock(){
     window.location.assign("/login");
   }
 
-  if(hidden||!enabled)return null;
+  if(hidden)return null;
+  // On narrow screens, the stylesheet hides the desktop sidebar until a
+  // non-dock user has been resolved. This marker is committed with the render,
+  // not in an effect, so working managers never see the sidebar flash.
+  if(!enabled)return navigationResolved?<span hidden data-mobile-sidebar-ready="true"/>:null;
   const boardActive=pathname.startsWith("/repair-board");
   const workActive=shopRoute;
   const unitActive=pathname==="/unit"||pathname.startsWith("/unit/");
