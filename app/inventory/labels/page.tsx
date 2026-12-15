@@ -1,0 +1,193 @@
+"use client";
+
+import {useEffect,useMemo,useState,type CSSProperties} from "react";
+import {getAssignedYard} from "@/lib/client-assigned-yard";
+import {code39Bars,partBarcodeValue} from "@/lib/part-barcode.js";
+
+type Stock={warehouseCode:string;warehouseName:string;binLocation?:string;warehouseStatus?:string;quantityOnHand:number};
+type Part={id:number;partNumber:string;description:string;warehouseStocks?:Stock[];warehouseStatuses?:Record<string,string>;active?:boolean};
+type Warehouse={code:string;name:string};
+type Inventory={parts:Part[];warehouses:Warehouse[];error?:string};
+type Format="thermal-small"|"thermal-large"|"sheet";
+const formats:Record<Format,{name:string;width:string;height:string}> = {
+  "thermal-small":{name:'2.25 × 1.25 in · thermal',width:'2.25in',height:'1.25in'},
+  "thermal-large":{name:'3 × 2 in · thermal',width:'3in',height:'2in'},
+  sheet:{name:'30 labels · letter sheet (3 × 10)',width:'2.625in',height:'1in'},
+};
+const button:CSSProperties={border:"1px solid #265948",borderRadius:9,padding:"9px 12px",cursor:"pointer",fontWeight:800,color:"#205947",background:"white"};
+const field:CSSProperties={padding:"10px 11px",fontSize:14,border:"1px solid #adc1b5",borderRadius:9,background:"white",maxWidth:"100%",boxSizing:"border-box"};
+const keyFor=(partId:number,warehouse:string)=>`${partId}:${warehouse}`;
+
+function Code39({value}:{value:string}){
+ const code=code39Bars(value);
+ return <svg role="img" aria-label={`Code 39 barcode for ${value}`} viewBox={`0 0 ${code.width} 45`}
+   preserveAspectRatio="none" style={{display:"block",width:"100%",height:"40%",minHeight:25,maxHeight:55}} xmlns="http://www.w3.org/2000/svg">
+   <rect x={0} y={0} width={code.width} height={45} fill="white"/>
+   {code.bars.map((bar,index)=><rect key={index} x={bar.x} y={0} width={bar.width} height={45} fill="black"/>)}
+ </svg>;
+}
+
+export default function PartBarcodeLabels(){
+ const [data,setData]=useState<Inventory|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState("");
+ const [warehouse,setWarehouse]=useState(""),[query,setQuery]=useState(""),[selected,setSelected]=useState<string[]>([]);
+ const [format,setFormat]=useState<Format>("thermal-small"),[copies,setCopies]=useState(1);
+ const [includeBin,setIncludeBin]=useState(true);
+ const [notice,setNotice]=useState("");
+
+ useEffect(()=>{
+  let live=true;
+  const params=new URLSearchParams(window.location.search);
+  const requested=(params.get("warehouse")||"").trim().toUpperCase();
+  const requestedPart=Number(params.get("partId")||0);
+  try{
+   const saved=window.localStorage.getItem("northern-part-label-format") as Format|null;
+   if(saved&&formats[saved])setFormat(saved);
+  }catch{/* browser preferences optional */}
+  void Promise.all([
+   fetch("/api/inventory?status=active",{cache:"no-store"}).then(async res=>{
+    const payload=await res.json() as Inventory;
+    if(!res.ok)throw new Error(payload.error||"Inventory could not be loaded.");
+    return payload;
+   }),
+   getAssignedYard().catch(()=>({warehouseCode:""})),
+  ]).then(([inventory,assignment])=>{
+   if(!live)return;
+   setData(inventory);
+   const chosen=inventory.warehouses.some(item=>item.code===requested)?requested
+    :inventory.warehouses.some(item=>item.code===assignment.warehouseCode)?assignment.warehouseCode
+    :(inventory.warehouses[0]?.code||"");
+   setWarehouse(chosen);
+   if(Number.isSafeInteger(requestedPart)&&requestedPart>0&&inventory.parts.some(part=>part.id===requestedPart
+    &&part.warehouseStocks?.some(stock=>stock.warehouseCode===chosen&&stock.warehouseStatus!=="archived"&&stock.warehouseStatus!=="removed")))
+     setSelected([keyFor(requestedPart,chosen)]);
+  }).catch(e=>{if(live)setError(e instanceof Error?e.message:"Unable to load inventory.");})
+   .finally(()=>{if(live)setLoading(false);});
+  return()=>{live=false;};
+ },[]);
+
+ const rows=useMemo(()=>!data?[]:data.parts.flatMap(part=>(part.warehouseStocks??[])
+  .filter(stock=>stock.warehouseCode===warehouse &&
+    (part.warehouseStatuses?.[warehouse]??stock.warehouseStatus??"active")==="active")
+  .map(stock=>({part,stock,key:keyFor(part.id,warehouse)})))
+  .sort((a,b)=>a.part.partNumber.localeCompare(b.part.partNumber,undefined,{numeric:true})),[data,warehouse]);
+ const filtered=useMemo(()=>rows.filter(row=>[row.part.partNumber,row.part.description,row.stock.binLocation||"",partBarcodeValue(row.part.id)]
+  .join(" ").toLowerCase().includes(query.trim().toLowerCase())),[rows,query]);
+ const checked=new Set(selected);
+ const printable=rows.filter(row=>checked.has(row.key));
+ const labelRows=printable.flatMap(row=>Array.from({length:copies},()=>row));
+ const currentWarehouse=data?.warehouses.find(item=>item.code===warehouse);
+
+ function toggle(key:string){setSelected(old=>old.includes(key)?old.filter(x=>x!==key):[...old,key]);setNotice("");}
+ function selectFiltered(){
+  const keys=filtered.slice(0,200).map(row=>row.key);
+  setSelected(keys);
+  setNotice(filtered.length>200?"Only the first 200 matching parts were selected. Narrow your search to print the rest.":`Selected ${keys.length} parts in ${currentWarehouse?.name||warehouse}.`);
+ }
+ function printLabels(){
+  if(!printable.length){setNotice("Choose at least one part to print.");return;}
+  if(labelRows.length>300){setNotice("Print up to 300 labels at once. Reduce copies or selections.");return;}
+  setNotice("");
+  window.print();
+ }
+ function changeFormat(next:Format){setFormat(next);try{window.localStorage.setItem("northern-part-label-format",next);}catch{/* optional */}}
+ const sheet=format==="sheet";
+ const printStyles=`
+ @page {size:${sheet?"letter":format==="thermal-large"?"3in 2in":"2.25in 1.25in"};margin:${sheet?".19in":"0in"};}
+ @media screen {.barcode-print-page{display:none!important}}
+ @media print {
+   html,body{margin:0!important;padding:0!important;background:white!important;}
+   body *{visibility:hidden!important;}
+   .barcode-print-page,.barcode-print-page *{visibility:visible!important;}
+   .barcode-print-page{display:grid!important;position:absolute!important;top:0!important;left:0!important;
+     width:100%!important;max-width:none!important;margin:0!important;padding:0!important;
+     grid-template-columns:${sheet?"repeat(3, 2.625in)":"1fr"}!important;
+     gap:${sheet?"0 .12in":"0"}!important;align-content:start!important;box-sizing:border-box!important;}
+   .barcode-print-item{display:flex!important;flex-direction:column!important;justify-content:center!important;
+     box-sizing:border-box!important;break-inside:avoid!important;page-break-inside:avoid!important;
+     width:${sheet?"2.625in":formats[format].width}!important;height:${sheet?"1in":formats[format].height}!important;
+     padding:${sheet?".05in .09in":".09in .14in"}!important;
+     border:0!important;overflow:hidden!important;background:#fff!important;color:#000!important;}
+   .barcode-print-item svg{flex-shrink:0!important;}
+   .barcode-title{font-size:${sheet?"10pt":"12pt"}!important;}
+   .barcode-desc{font-size:${sheet?"7.5pt":"9pt"}!important;}
+   .barcode-meta{font-size:${sheet?"7pt":"8pt"}!important;}
+   .barcode-print-item:not(:last-child){margin:0!important;}
+   ${!sheet?".barcode-print-item{break-after:page!important;page-break-after:always!important;}":""}
+ }
+ `;
+ return <main className="inventory-barcode-labels-root" style={{background:"#f4f7f4",minHeight:"100vh",padding:"clamp(16px,3vw,38px)",color:"#1b3229"}}>
+  <a href="/inventory" style={{fontWeight:750,fontSize:13,color:"#245b45"}}>← Back to Inventory</a>
+  <h1 style={{fontSize:29,margin:"16px 0 5px"}}>Print Part Barcodes</h1>
+  <p style={{color:"#566c5c",maxWidth:860,lineHeight:1.5,fontSize:14}}>
+    Print shelf/bin or individual part labels using the same inventory records as Inventory and My Work.
+    Every label carries a permanent part ID, so changing a supplier part number won't break the barcode.
+    Labels only identify parts; scanning never changes inventory until a technician confirms Apply Part.
+  </p>
+  {error&&<p role="alert" style={{color:"#a33b21",background:"#fff0e8",padding:12,borderRadius:8}}>{error}</p>}
+  {loading&&<p>Loading existing inventory…</p>}
+  {data&&<section style={{background:"white",border:"1px solid #d3dfd7",borderRadius:12,padding:16,display:"grid",gap:14,maxWidth:1000}}>
+    <div style={{display:"flex",gap:12,flexWrap:"wrap"}}>
+      <label style={{display:"grid",gap:5,flex:"1 1 200px",fontSize:12,fontWeight:800}}>Warehouse
+        <select style={field} value={warehouse} onChange={e=>{setWarehouse(e.target.value);setSelected([]);setNotice("");}}>
+          {data.warehouses.map(item=><option value={item.code} key={item.code}>{item.name}</option>)}
+        </select>
+      </label>
+      <label style={{display:"grid",gap:5,flex:"1 1 230px",fontSize:12,fontWeight:800}}>Printer / label size
+        <select style={field} value={format} onChange={e=>changeFormat(e.target.value as Format)}>
+          {(Object.keys(formats) as Format[]).map(key=><option key={key} value={key}>{formats[key].name}</option>)}
+        </select>
+      </label>
+      <label style={{display:"grid",gap:5,minWidth:110,fontSize:12,fontWeight:800}}>Copies per selected part
+        <select style={field} value={copies} onChange={e=>setCopies(Number(e.target.value))}>
+          {[1,2,3,5,10].map(n=><option key={n} value={n}>{n}</option>)}
+        </select>
+      </label>
+    </div>
+    <label style={{display:"flex",alignItems:"center",gap:8,fontSize:13,fontWeight:700}}>
+      <input type="checkbox" checked={includeBin} onChange={e=>setIncludeBin(e.target.checked)}/> Include bin location on printed labels
+    </label>
+    <label style={{display:"grid",gap:5,fontSize:12,fontWeight:800}}>Find parts to label
+      <input type="search" value={query} onChange={e=>setQuery(e.target.value)}
+        placeholder="Part number, description, bin or barcode…" style={{...field,width:"100%"}}/>
+    </label>
+    <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center"}}>
+      <button type="button" onClick={selectFiltered} style={button}>Select matching ({filtered.length})</button>
+      <button type="button" onClick={()=>{setSelected([]);setNotice("");}} style={button}>Clear selection</button>
+      <button type="button" onClick={printLabels} disabled={!labelRows.length||labelRows.length>300}
+        style={{...button,background:"#1f604b",color:"white",opacity:!labelRows.length||labelRows.length>300?.5:1}}>
+        Print {labelRows.length} label{labelRows.length===1?"":"s"}
+      </button>
+      <strong style={{fontSize:12}}>{printable.length} parts selected</strong>
+    </div>
+    {notice&&<p role="status" style={{padding:10,background:"#fff8e6",borderRadius:8,margin:0}}>{notice}</p>}
+    <p style={{fontSize:12,color:"#53695c",margin:0}}>
+      Choose parts from the current warehouse. A Bluetooth/USB scanner can read these labels in My Work.
+      Camera scanning is also available on supported tablet browsers. Print one sample and verify with your scanner before bulk printing.
+    </p>
+    <div style={{maxHeight:460,overflowY:"auto",border:"1px solid #dce6e0",borderRadius:9}}>
+      {filtered.slice(0,350).map(({part,stock,key})=><label key={key} style={{display:"flex",gap:12,padding:"10px 13px",borderBottom:"1px solid #edf1ee",alignItems:"center",cursor:"pointer"}}>
+        <input type="checkbox" checked={checked.has(key)} onChange={()=>toggle(key)}/>
+        <span style={{flex:1,minWidth:0}}>
+          <strong style={{display:"block",fontSize:13}}>{part.partNumber}</strong>
+          <span style={{fontSize:12,color:"#5e7166"}}>{part.description} · Bin {stock.binLocation||"not assigned"}</span>
+        </span>
+        <span style={{fontSize:11,fontWeight:700,whiteSpace:"nowrap"}}>{partBarcodeValue(part.id)}</span>
+      </label>)}
+      {filtered.length>350&&<p style={{padding:10,fontSize:12}}>Showing first 350 results. Narrow the search to select specific parts.</p>}
+      {!filtered.length&&<p style={{padding:15}}>No active stocked parts match this warehouse and search.</p>}
+    </div>
+  </section>}
+  <style>{printStyles}</style>
+  <div className="barcode-print-page" aria-hidden="true">
+    {labelRows.map(({part,stock},index)=><div className="barcode-print-item" key={`${part.id}-${index}`}>
+      <strong className="barcode-title" style={{lineHeight:1.05,overflow:"hidden",whiteSpace:"nowrap",textOverflow:"ellipsis"}}>{part.partNumber}</strong>
+      <span className="barcode-desc" style={{lineHeight:1.1,maxHeight:"2.2em",overflow:"hidden"}}>{part.description}</span>
+      <Code39 value={partBarcodeValue(part.id)}/>
+      <span className="barcode-meta" style={{fontWeight:800,display:"flex",justifyContent:"space-between",gap:5}}>
+        <span>{partBarcodeValue(part.id)}</span>
+        <span>{stock.warehouseCode}{includeBin&&stock.binLocation?` · ${stock.binLocation.split("\n")[0]}`:""}</span>
+      </span>
+    </div>)}
+  </div>
+ </main>;
+}
