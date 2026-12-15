@@ -1,6 +1,8 @@
 "use client";
 
 import NoteSpellcheck from './note-spellcheck';
+import PartBarcodeScanner from './part-barcode-scanner';
+import {resolvePartBarcode} from '@/lib/part-barcode.js';
 import {useEffect,useMemo,useRef,useState} from "react";
 import {startNoteDictation,type NoteDictation} from "@/lib/shop-voice-note-dictation";
 
@@ -37,8 +39,21 @@ export default function TechnicianRepairToolsV2({repairId,canWork,mode="all",com
   const matches=useMemo(()=>{const term=search.trim().toLowerCase();if(!term)return[];return parts.filter(part=>`${part.partNumber} ${part.description} ${(part.crossReferences??[]).join(" ")}`.toLowerCase().includes(term)).slice(0,8)},[parts,search]);
   const warehouseLocked=shopRole==="mechanic"||shopRole==="manager";
   const effectiveWarehouseCode=warehouseLocked?assignedWarehouseCode:warehouseCode;
-  const selectedWarehouse=(selectedPart?.warehouseStocks??[]).find(stock=>stock.warehouseCode===effectiveWarehouseCode)??(warehouseLocked?(selectedPart?.warehouseStocks??[])[0]:undefined);
+  // Never display another yard's stock as the technician's assigned inventory.
+  const selectedWarehouse=(selectedPart?.warehouseStocks??[]).find(stock=>stock.warehouseCode===effectiveWarehouseCode);
   const selectedAvailable=warehouseAvailable(selectedWarehouse);
+
+  function scannedPart(code:string){
+    const result=resolvePartBarcode(parts,code);
+    if(!result.part){setSelectedPart(null);setSearch(code);setPartMessage(result.error||'Part not found.');return;}
+    const found=result.part as Part;
+    setSelectedPart(found);
+    setSearch(`${found.partNumber} — ${found.description}`);
+    if(!warehouseLocked)setWarehouseCode('');
+    setQuantity(1);
+    const localStock=found.warehouseStocks?.find(stock=>stock.warehouseCode===effectiveWarehouseCode);
+    setPartMessage(`Barcode matched ${found.partNumber}. ${warehouseLocked?localStock?`Using ${effectiveWarehouseCode} stock.`:`No stock recorded in ${effectiveWarehouseCode}; Parts Desk may need to supply it.`:'Select the supply warehouse.'} Check the quantity and tap Apply Part or Request Part to confirm.`);
+  }
 
   async function saveNote(){const value=note.trim();if(!value){setNoteMessage("Type or dictate a repair note first.");return}setNoteBusy(true);setNoteMessage("");try{const response=await fetch("/api/shop/found-repair",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"note",repairId,note:value})});const result=await response.json() as {ok?:boolean;error?:string};if(!response.ok||!result.ok)throw new Error(result.error||"Repair note could not be saved.");setNote("");setNoteMessage("Note saved. It is also in Review Before Finishing.");await loadNotes();refreshReview(repairId)}catch(error){setNoteMessage(error instanceof Error?error.message:"Repair note could not be saved.")}finally{setNoteBusy(false)}}
 
@@ -84,6 +99,7 @@ export default function TechnicianRepairToolsV2({repairId,canWork,mode="all",com
     {showParts&&<div id="pilot-parts" style={{...toolCard,...(compact?{padding:10,gap:7}:{}),scrollMarginTop:74}}>
       <div><strong style={heading}>PART LOOKUP</strong><span style={help}>{compact?`Use or request parts from ${assignedWarehouseName||assignedWarehouseCode||"your warehouse"}. Stock shortages may stop labor and set Waiting on Part. One-time parts do not reorder.`:<>{warehouseLocked?`Parts are automatically tied to ${assignedWarehouseName||assignedWarehouseCode||"your assigned warehouse"}. `:"Choose the exact warehouse. "}Stocked and one-time parts use this same lookup. Apply what you have. A stocked shortage automatically saves labor and moves the repair to Waiting on Part; one-time parts never create reorder demand.</>}</span></div>
       {warehouseLocked&&<div style={lockedWarehouseBox}><span>YOUR PARTS WAREHOUSE</span><strong>{assignedWarehouseName||assignedWarehouseCode||"NOT ASSIGNED"}</strong></div>}
+      <PartBarcodeScanner disabled={partBusy||!canWork||(warehouseLocked&&!assignedWarehouseCode)} onScan={scannedPart}/>
       <div style={searchRow}><input value={search} onChange={event=>{setSearch(event.target.value);setSelectedPart(null);if(!warehouseLocked)setWarehouseCode("");setPartMessage("")}} placeholder="Type part number or description…" style={input} disabled={partBusy||!canWork||(warehouseLocked&&!assignedWarehouseCode)}/><input aria-label="Part quantity" type="number" min="0.01" step="any" value={quantity} onChange={event=>setQuantity(Number(event.target.value))} style={qtyInput} disabled={partBusy||!canWork||(warehouseLocked&&!assignedWarehouseCode)}/></div>
       {matches.length>0&&<div style={results}>{matches.map(part=><button key={part.id} type="button" onClick={()=>{setSelectedPart(part);if(!warehouseLocked)setWarehouseCode("");setSearch(`${part.partNumber} — ${part.description}`);setPartMessage("")}} style={selectedPart?.id===part.id?selectedResult:resultButton}><span><span style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}><strong>{part.partNumber}</strong>{part.inventoryClass==="one_time"&&<em style={oneTimeBadge}>ONE-TIME</em>}</span><span>{part.description}</span>{(part.crossReferences??[]).length>0&&<small style={crossRef}>Cross: {(part.crossReferences??[]).join(" · ")}</small>}</span><span style={availability}>{part.inventoryClass==="one_time"?"ONE-TIME · ":""}{qty(part.available??part.quantityOnHand)} available{warehouseLocked&&effectiveWarehouseCode?` · ${effectiveWarehouseCode}`:""}</span></button>)}</div>}
       {selectedPart&&<>
