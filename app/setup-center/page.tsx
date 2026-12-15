@@ -31,6 +31,7 @@ const groups:SetupGroup[]=[
     links:[
       {label:"Parts Warehouses",href:"/admin/warehouses",description:"Add, archive, restore, and manage parts warehouses.",adminOnly:true},
       {label:"Inventory",href:"/inventory",description:"Part catalog, reorder minimums, bins, vendors and stock.",search:"warehouse item quantity location"},
+      {label:"Barcode Labels",href:"/inventory/labels",description:"Print single or bulk shelf and part labels, choose label sizes, and reprint any label.",search:"barcode print scanner printer sticker bin shelf code39 labels"},
       {label:"Transfers & Cross-Refs",href:"/inventory-transfer",description:"Cross-reference numbers and warehouse transfers."},
     ],
   },
