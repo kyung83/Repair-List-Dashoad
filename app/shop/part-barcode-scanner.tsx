@@ -2,7 +2,10 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 
 type Detector={detect:(source:HTMLVideoElement)=>Promise<Array<{rawValue?:string}>>};
-type DetectorClass=new (options?:{formats?:string[]})=>Detector;
+type DetectorClass={
+  new (options?:{formats?:string[]}):Detector;
+  getSupportedFormats?:()=>Promise<string[]>;
+};
 type ScannerControls={stop:()=>void};
 type Props={disabled?:boolean;onScan:(value:string)=>void};
 const preferredFormats=["code_39","code_128","ean_13","ean_8","upc_a","upc_e","qr_code"];
@@ -120,22 +123,42 @@ export default function PartBarcodeScanner({disabled=false,onScan}:Props){
         return;
       }
 
-      let detector:Detector;
-      try{detector=new detectorAPI({formats:preferredFormats});}
-      catch{
-        try{detector=new detectorAPI();}
+      // Android Chrome usually has a native, accelerated detector.
+      // Check its actual capabilities; some versions expose the API
+      // without supporting our Code 39 part labels.
+      const supported=await detectorAPI.getSupportedFormats?.().catch(()=>null);
+      if(sessionRef.current!==session||!runningRef.current)return;
+      if(Array.isArray(supported)&&supported.length&&!supported.includes("code_39")){
+        await startSoftwareDecoder(stream,video,session);
+        return;
+      }
+      const supportedSet=Array.isArray(supported)&&supported.length?new Set(supported):null;
+      const allFormats=supportedSet?preferredFormats.filter(format=>supportedSet.has(format)):preferredFormats;
+      const quickFormats=allFormats.filter(format=>format==="code_39"||format==="code_128");
+      let quickDetector:Detector;
+      let broadDetector:Detector;
+      try{
+        quickDetector=new detectorAPI({formats:quickFormats.length?quickFormats:allFormats});
+        broadDetector=allFormats.length>quickFormats.length
+          ?new detectorAPI({formats:allFormats}):quickDetector;
+      }catch{
+        try{quickDetector=new detectorAPI();broadDetector=quickDetector;}
         catch{await startSoftwareDecoder(stream,video,session);return;}
       }
+      let attempts=0;
       const loop=async()=>{
         if(sessionRef.current!==session||!runningRef.current)return;
         try{
           if(video.readyState>=HTMLMediaElement.HAVE_CURRENT_DATA){
+            // Prioritize Northern Code 39 and common Code 128 labels.
+            // Every fourth attempt still checks all supported supplier formats.
+            const detector=(++attempts%4===0)?broadDetector:quickDetector;
             const found=await detector.detect(video);
             const value=found.map(item=>String(item.rawValue??"").trim()).find(Boolean);
             if(value){completeScan(value);return;}
           }
         }catch{
-          // Some browsers expose BarcodeDetector but cannot decode video frames.
+          // Some Chrome devices expose BarcodeDetector but cannot decode video frames.
           // Fall back to software decoding without opening the camera twice.
           try{await startSoftwareDecoder(stream,video,session);}
           catch(error){
@@ -147,7 +170,7 @@ export default function PartBarcodeScanner({disabled=false,onScan}:Props){
           return;
         }
         if(sessionRef.current===session&&runningRef.current)
-          timerRef.current=setTimeout(()=>void loop(),300);
+          timerRef.current=setTimeout(()=>void loop(),150);
       };
       void loop();
     }catch(error){
