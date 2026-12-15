@@ -21,7 +21,7 @@ const keyFor=(partId:number,warehouse:string)=>`${partId}:${warehouse}`;
 function Code39({value}:{value:string}){
  const code=code39Bars(value);
  return <svg role="img" aria-label={`Code 39 barcode for ${value}`} viewBox={`0 0 ${code.width} 45`}
-   preserveAspectRatio="none" style={{display:"block",width:"100%",height:"40%",minHeight:25,maxHeight:55}} xmlns="http://www.w3.org/2000/svg">
+   preserveAspectRatio="none" style={{display:"block",width:"100%",height:"100%"}} xmlns="http://www.w3.org/2000/svg">
    <rect x={0} y={0} width={code.width} height={45} fill="white"/>
    {code.bars.map((bar,index)=><rect key={index} x={bar.x} y={0} width={bar.width} height={45} fill="black"/>)}
  </svg>;
@@ -125,31 +125,46 @@ export default function PartBarcodeLabels(){
     <body>${printArea.outerHTML}</body></html>`);
   popup.addEventListener("load",()=>{popup.focus();popup.print();},{once:true});
   popup.document.close();
-  setNotice(`Opened ${labelRows.length} printable labels for ${currentWarehouse?.name||warehouse}. Select your printer and exact label size in the print dialog.`);
+  setNotice(`Opened ${labelRows.length} printable labels for ${currentWarehouse?.name||warehouse}. Set paper to the exact label size, scaling to 100%/Actual Size, and turn OFF Headers and Footers in the print dialog.`);
  }
  function changeFormat(next:Format){setFormat(next);try{window.localStorage.setItem("northern-part-label-format",next);}catch{/* optional */}}
  const sheet=format==="sheet";
  const printStyles=`
  @page {size:${sheet?"letter":format==="thermal-large"?"3in 2in":"2.25in 1.25in"};margin:${sheet?"0.5in 0.1875in":"0in"};}
- @media screen {.barcode-print-page{display:none!important}}
+ @media screen {.barcode-print-page{display:none!important;}}
+ .barcode-print-item{
+   display:flex!important;flex-direction:column!important;justify-content:space-between!important;
+   box-sizing:border-box!important;overflow:hidden!important;
+   width:${sheet?"2.625in":formats[format].width}!important;
+   height:${sheet?"1in":formats[format].height}!important;
+   padding:${sheet?".045in .08in":format==="thermal-large"?".10in .14in":".06in .10in"}!important;
+   border:0!important;background:white!important;color:#000!important;
+   font-family:Arial,Helvetica,sans-serif!important;
+ }
+ .barcode-title{display:block!important;font-size:${sheet?"10.5pt":format==="thermal-large"?"18pt":"15pt"}!important;
+   font-weight:900!important;line-height:1.04!important;white-space:nowrap!important;
+   overflow:hidden!important;text-overflow:ellipsis!important;flex-shrink:0!important;}
+ .barcode-desc{display:-webkit-box!important;-webkit-box-orient:vertical!important;-webkit-line-clamp:2!important;
+   font-size:${sheet?"8pt":format==="thermal-large"?"14pt":"10.5pt"}!important;
+   font-weight:800!important;line-height:1.1!important;max-height:2.2em!important;
+   overflow:hidden!important;overflow-wrap:anywhere!important;white-space:normal!important;min-height:0!important;}
+ .barcode-code{display:block!important;width:100%!important;flex-shrink:0!important;
+   height:${sheet?".22in":format==="thermal-large"?".48in":".31in"}!important;}
+ .barcode-code svg{display:block!important;width:100%!important;height:100%!important;}
+ .barcode-meta{display:flex!important;align-items:baseline!important;justify-content:space-between!important;
+   gap:5px!important;font-size:${sheet?"6.7pt":format==="thermal-large"?"9pt":"7.5pt"}!important;
+   font-weight:800!important;line-height:1.05!important;white-space:nowrap!important;flex-shrink:0!important;}
+ .barcode-id{flex-shrink:0!important;}
+ .barcode-location{min-width:0!important;overflow:hidden!important;text-overflow:ellipsis!important;text-align:right!important;}
  @media print {
    html,body{margin:0!important;padding:0!important;background:white!important;}
    body *{visibility:hidden!important;}
    .barcode-print-page,.barcode-print-page *{visibility:visible!important;}
-   .barcode-print-page{display:grid!important;position:absolute!important;top:0!important;left:0!important;
+   .barcode-print-page{display:${sheet?"grid":"block"}!important;position:static!important;
      width:100%!important;max-width:none!important;margin:0!important;padding:0!important;
      grid-template-columns:${sheet?"repeat(3, 2.625in)":"1fr"}!important;
      gap:${sheet?"0 .125in":"0"}!important;align-content:start!important;box-sizing:border-box!important;}
-   .barcode-print-item{display:flex!important;flex-direction:column!important;justify-content:center!important;
-     box-sizing:border-box!important;break-inside:avoid!important;page-break-inside:avoid!important;
-     width:${sheet?"2.625in":formats[format].width}!important;height:${sheet?"1in":formats[format].height}!important;
-     padding:${sheet?".05in .09in":".09in .14in"}!important;
-     border:0!important;overflow:hidden!important;background:#fff!important;color:#000!important;}
-   .barcode-print-item svg{flex-shrink:0!important;}
-   .barcode-title{font-size:${sheet?"10pt":"12pt"}!important;}
-   .barcode-desc{font-size:${sheet?"7.5pt":"9pt"}!important;}
-   .barcode-meta{font-size:${sheet?"7pt":"8pt"}!important;}
-   .barcode-print-item:not(:last-child){margin:0!important;}
+   .barcode-print-item{break-inside:avoid!important;page-break-inside:avoid!important;}
    ${!sheet?".barcode-print-item:not(:last-child){break-after:page!important;page-break-after:always!important;}":""}
  }
  `;
@@ -189,7 +204,7 @@ export default function PartBarcodeLabels(){
         placeholder="Part number, description, bin or barcode…" style={{...field,width:"100%"}}/>
     </label>
     <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center"}}>
-      <button type="button" onClick={selectFiltered} style={button}>Select all matches ({filtered.length})</button>
+      <button type="button" onClick={selectFiltered} style={button}>Select matching ({filtered.length})</button>
       <button type="button" onClick={()=>{setSelected([]);setNotice("");}} style={button}>Clear selection</button>
       <button type="button" onClick={printLabels} disabled={!labelRows.length||labelRows.length>300}
         style={{...button,background:"#1f604b",color:"white",opacity:(!labelRows.length||labelRows.length>300)?0.5:1}}>
@@ -201,6 +216,7 @@ export default function PartBarcodeLabels(){
     <p style={{fontSize:12,color:"#53695c",margin:0}}>
       Only the checked parts in your current search will print. Changing the search clears previous selections to prevent extra labels. A Bluetooth/USB scanner can read these labels in My Work.
       Camera scanning is also available on supported tablet browsers. Print one sample and verify with your scanner before bulk printing.
+      Set the correct label paper size, 100%/Actual Size, and turn off browser Headers and Footers so dates, URLs, and page numbers do not print.
     </p>
     <div style={{maxHeight:460,overflowY:"auto",border:"1px solid #dce6e0",borderRadius:9}}>
       {filtered.slice(0,350).map(({part,stock,key})=><label key={key} style={{display:"flex",gap:12,padding:"10px 13px",borderBottom:"1px solid #edf1ee",alignItems:"center",cursor:"pointer"}}>
@@ -218,12 +234,12 @@ export default function PartBarcodeLabels(){
   <style>{printStyles}</style>
   <div className="barcode-print-page" aria-hidden="true">
     {labelRows.map(({part,stock},index)=><div className="barcode-print-item" key={`${part.id}-${index}`}>
-      <strong className="barcode-title" style={{lineHeight:1.05,overflow:"hidden",whiteSpace:"nowrap",textOverflow:"ellipsis"}}>{part.partNumber}</strong>
-      <span className="barcode-desc" style={{lineHeight:1.1,maxHeight:"2.2em",overflow:"hidden"}}>{part.description}</span>
-      <Code39 value={partBarcodeValue(part.id)}/>
-      <span className="barcode-meta" style={{fontWeight:800,display:"flex",justifyContent:"space-between",gap:5}}>
-        <span>{partBarcodeValue(part.id)}</span>
-        <span>{stock.warehouseCode}{includeBin&&stock.binLocation?` · ${stock.binLocation.split("\n")[0]}`:""}</span>
+      <strong className="barcode-title">{part.partNumber}</strong>
+      <span className="barcode-desc">{part.description}</span>
+      <div className="barcode-code"><Code39 value={partBarcodeValue(part.id)}/></div>
+      <span className="barcode-meta">
+        <span className="barcode-id">{partBarcodeValue(part.id)}</span>
+        <span className="barcode-location">{stock.warehouseCode}{includeBin&&stock.binLocation?` · ${stock.binLocation.split("\n")[0]}`:""}</span>
       </span>
     </div>)}
   </div>
