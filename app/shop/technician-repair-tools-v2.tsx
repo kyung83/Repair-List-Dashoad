@@ -45,7 +45,14 @@ export default function TechnicianRepairToolsV2({repairId,canWork,mode="all",com
 
   function scannedPart(code:string){
     const result=resolvePartBarcode(parts,code);
-    if(!result.part){setSelectedPart(null);setSearch(code);setPartMessage(result.error||'Part not found.');return;}
+    if(!result.part){
+      setSelectedPart(null);
+      // A raw supplier barcode that is not cross-referenced must not become
+      // a new, unmatched Part Desk request by accident.
+      setSearch('');
+      setPartMessage(`${result.error||'Part not found.'} No stock was changed. Ask Inventory to add this manufacturer's code as a cross-reference if it belongs to an existing part.`);
+      return;
+    }
     const found=result.part as Part;
     setSelectedPart(found);
     setSearch(`${found.partNumber} — ${found.description}`);
