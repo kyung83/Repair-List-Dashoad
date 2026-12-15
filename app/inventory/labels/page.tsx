@@ -12,7 +12,7 @@ type Format="thermal-small"|"thermal-large"|"sheet";
 const formats:Record<Format,{name:string;width:string;height:string}> = {
   "thermal-small":{name:'2.25 × 1.25 in · thermal',width:'2.25in',height:'1.25in'},
   "thermal-large":{name:'3 × 2 in · thermal',width:'3in',height:'2in'},
-  sheet:{name:'30 labels · letter sheet (3 × 10)',width:'2.625in',height:'1in'},
+  sheet:{name:'30 labels · Avery 5160 / letter (3 × 10)',width:'2.625in',height:'1in'},
 };
 const button:CSSProperties={border:"1px solid #265948",borderRadius:9,padding:"9px 12px",cursor:"pointer",fontWeight:800,color:"#205947",background:"white"};
 const field:CSSProperties={padding:"10px 11px",fontSize:14,border:"1px solid #adc1b5",borderRadius:9,background:"white",maxWidth:"100%",boxSizing:"border-box"};
@@ -116,7 +116,7 @@ export default function PartBarcodeLabels(){
  function changeFormat(next:Format){setFormat(next);try{window.localStorage.setItem("northern-part-label-format",next);}catch{/* optional */}}
  const sheet=format==="sheet";
  const printStyles=`
- @page {size:${sheet?"letter":format==="thermal-large"?"3in 2in":"2.25in 1.25in"};margin:${sheet?".19in":"0in"};}
+ @page {size:${sheet?"letter":format==="thermal-large"?"3in 2in":"2.25in 1.25in"};margin:${sheet?"0.5in 0.1875in":"0in"};}
  @media screen {.barcode-print-page{display:none!important}}
  @media print {
    html,body{margin:0!important;padding:0!important;background:white!important;}
@@ -125,7 +125,7 @@ export default function PartBarcodeLabels(){
    .barcode-print-page{display:grid!important;position:absolute!important;top:0!important;left:0!important;
      width:100%!important;max-width:none!important;margin:0!important;padding:0!important;
      grid-template-columns:${sheet?"repeat(3, 2.625in)":"1fr"}!important;
-     gap:${sheet?"0 .12in":"0"}!important;align-content:start!important;box-sizing:border-box!important;}
+     gap:${sheet?"0 .125in":"0"}!important;align-content:start!important;box-sizing:border-box!important;}
    .barcode-print-item{display:flex!important;flex-direction:column!important;justify-content:center!important;
      box-sizing:border-box!important;break-inside:avoid!important;page-break-inside:avoid!important;
      width:${sheet?"2.625in":formats[format].width}!important;height:${sheet?"1in":formats[format].height}!important;
