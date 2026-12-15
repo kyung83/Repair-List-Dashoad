@@ -691,6 +691,7 @@ export default function InventoryPage() {
           <p style={{ margin: "8px 0 0", color: "#68746f" }}>Find a part, update its bins and minimum, or record a physical count.</p>
         </div>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "flex-end" }}>
+          <a href={`/inventory/labels${warehouseCode !== "ALL" ? `?warehouse=${encodeURIComponent(warehouseCode)}` : ""}`} style={{display:"inline-flex",alignItems:"center",border:"1px solid #235e4b",borderRadius:9,padding:"12px 17px",fontWeight:850,background:"#e8f4ec",color:"#205844",textDecoration:"none"}}>▥ Print Barcode Labels</a>
           <button type="button" onClick={() => void printAudit()} disabled={!data || printingAudit || partStatus !== "active"} title={partStatus === "archived" ? "Select Active Parts to print a stock audit." : "Print the selected warehouse and filters with blank physical-count columns, or save as PDF."} style={{ border: "1px solid #0d1b2b", borderRadius: 9, padding: "13px 18px", background: "white", color: "#0d1b2b", fontWeight: 800, opacity: !data || printingAudit || partStatus !== "active" ? 0.55 : 1 }}>{printingAudit ? "Preparing audit…" : "Print Audit Sheet"}</button>
           <button onClick={() => { if (!closeQuickUpdate()) return; setMessage(""); setVendor(blankVendor); setShowVendorForm(true); }} style={{ border: "1px solid #0d1b2b", borderRadius: 9, padding: "13px 18px", background: "white", color: "#0d1b2b", fontWeight: 800 }}>+ Add vendor</button>
           <button onClick={() => { if (!closeQuickUpdate()) return; setMessage(""); setPart(blankPart); setShowPartForm(true); }} style={{ border: 0, borderRadius: 9, padding: "13px 18px", background: "#0d1b2b", color: "white", fontWeight: 800 }}>+ New inventory item</button>
@@ -773,6 +774,8 @@ export default function InventoryPage() {
                       <div className={pageStyles.rowActions}>
                         {partStatus === "active" ? <button type="button" className={pageStyles.updateButton} aria-expanded={quickUpdate?.partId === item.id} aria-controls={`inventory-update-${item.id}`} onClick={() => toggleQuickUpdate(item)} disabled={quickBusy}>Update {quickUpdate?.partId === item.id ? "▴" : "▾"}</button> : <button type="button" onClick={() => void restorePart(item)} className={pageStyles.detailsButton}>Restore</button>}
                         <button type="button" onClick={() => editPart(item)} className={pageStyles.detailsButton} disabled={quickBusy}>Part details</button>
+                        {partStatus==="active"&&<a className={pageStyles.detailsButton} href={`/inventory/labels?partId=${item.id}&warehouse=${encodeURIComponent(warehouseCode==="ALL"?(item.warehouseStocks?.find(stock=>warehouseStatusFor(item,stock.warehouseCode)==="active")?.warehouseCode||""):warehouseCode)}`}
+                          style={{textDecoration:"none",display:"inline-flex",alignItems:"center"}}>Print Label</a>}
                       </div>
                       <div style={{ marginTop: 8 }}><ReceivingHistoryButton partId={item.id} partNumber={item.partNumber} description={item.description}/></div>
                     </td>
