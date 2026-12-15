@@ -1,6 +1,10 @@
 .tech-mobile-dock,.tech-active-work-ribbon,.tech-mobile-more{display:none}
 
 @media(max-width:900px){
+  /* Do not paint the desktop sidebar or reserve its width while mobile navigation initializes. */
+  body:not(.technician-mobile-sidebar-ready) .app-sidebar{display:none!important}
+  body:not(.technician-mobile-sidebar-ready) .app-shell-content{margin-left:0!important;transition:none}
+  body:not(.technician-mobile-sidebar-ready) .app-sidebar + .app-shell-content{padding-bottom:calc(84px + env(safe-area-inset-bottom))!important}
   body.technician-mobile-enabled .app-sidebar{display:none!important}
   body.technician-mobile-enabled .app-shell-content{margin-left:0!important;padding-bottom:calc(84px + env(safe-area-inset-bottom))!important}
 
