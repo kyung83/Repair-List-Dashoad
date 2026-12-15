@@ -3,6 +3,7 @@
 import {useEffect,useMemo,useState,type CSSProperties} from "react";
 import {getAssignedYard} from "@/lib/client-assigned-yard";
 import {code39Bars,partBarcodeValue} from "@/lib/part-barcode.js";
+import {compareLabelPlacement,labelPrintBatch} from "@/lib/part-label-print-order.js";
 
 type Stock={warehouseCode:string;warehouseName:string;binLocation?:string;warehouseStatus?:string;quantityOnHand:number};
 type Part={id:number;partNumber:string;description:string;warehouseStocks?:Stock[];warehouseStatuses?:Record<string,string>;active?:boolean};
@@ -41,6 +42,8 @@ export default function PartBarcodeLabels(){
  const [warehouse,setWarehouse]=useState(""),[query,setQuery]=useState(""),[selected,setSelected]=useState<string[]>([]);
  const [format,setFormat]=useState<Format>("thermal-small"),[copies,setCopies]=useState(1);
  const [includeBin,setIncludeBin]=useState(true);
+ const [printMode,setPrintMode]=useState<"selected"|"all">("selected");
+ const [batchIndex,setBatchIndex]=useState(0);
  const [notice,setNotice]=useState("");
 
  useEffect(()=>{
@@ -94,19 +97,28 @@ export default function PartBarcodeLabels(){
      unique.push({part,stock:{...stocks[0],binLocation:bins.join(" / ")},
        key:keyFor(part.id,warehouse)});
    }
-   return unique.sort((a,b)=>a.part.partNumber.localeCompare(b.part.partNumber,undefined,{numeric:true}));
+   return unique.sort(compareLabelPlacement);
  },[data,warehouse]);
  const filtered=useMemo(()=>rows.filter(row=>[row.part.partNumber,row.part.description,row.stock.binLocation||"",partBarcodeValue(row.part.id)]
   .join(" ").toLowerCase().includes(query.trim().toLowerCase())),[rows,query]);
  const checked=new Set(selected);
- // Only labels checked in the currently displayed results can be printed.
- // Hidden selections must never add unexpected labels to a print job.
- const printable=filtered.filter(row=>checked.has(row.key));
+ // One-label printing still uses only checked parts. Full warehouse printing
+ // is an explicit, paged mode (no 200-part selection cap or giant popup).
+ // Both modes print in the same physical row/shelf order.
+ const batch=labelPrintBatch(rows.length,copies,batchIndex);
+ const printable=printMode==="all"
+  ?rows.slice(batch.start,batch.end)
+  :filtered.filter(row=>checked.has(row.key));
  const labelRows=printable.flatMap(row=>Array.from({length:copies},()=>row));
  const currentWarehouse=data?.warehouses.find(item=>item.code===warehouse);
 
- function toggle(key:string){setSelected(old=>old.includes(key)?old.filter(x=>x!==key):[...old,key]);setNotice("");}
+ function toggle(key:string){setPrintMode("selected");setSelected(old=>old.includes(key)?old.filter(x=>x!==key):[...old,key]);setNotice("");}
+ function prepareAllLabels(){
+  setPrintMode("all");setBatchIndex(0);
+  setNotice(`Ready to print ${rows.length} ${currentWarehouse?.name||warehouse} labels in row/shelf order. Use Print Batch, then Next Batch. Parts without a bin print last.`);
+ }
  function selectFiltered(){
+  setPrintMode("selected");
   const keys=filtered.slice(0,200).map(row=>row.key);
   setSelected(keys);
   setNotice(filtered.length>200?"Only the first 200 matching parts were selected. Narrow your search to print the rest.":`Selected ${keys.length} parts in ${currentWarehouse?.name||warehouse}.`);
@@ -134,7 +146,7 @@ export default function PartBarcodeLabels(){
     <body>${printArea.outerHTML}</body></html>`);
   popup.addEventListener("load",()=>{popup.focus();popup.print();},{once:true});
   popup.document.close();
-  setNotice(`Opened ${labelRows.length} printable labels for ${currentWarehouse?.name||warehouse}. Set paper to the exact label size, scaling to 100%/Actual Size, and turn OFF Headers and Footers in the print dialog.`);
+  setNotice(`Opened ${labelRows.length} labels${printMode==="all"?` (batch ${batch.index+1} of ${batch.count}, parts ${batch.start+1}–${batch.end})`:""} for ${currentWarehouse?.name||warehouse}. Print at 100%/Actual Size, with Headers and Footers OFF.`);
  }
  function changeFormat(next:Format){setFormat(next);try{window.localStorage.setItem("northern-part-label-format",next);}catch{/* optional */}}
  const sheet=format==="sheet";
@@ -190,7 +202,7 @@ export default function PartBarcodeLabels(){
   {data&&<section style={{background:"white",border:"1px solid #d3dfd7",borderRadius:12,padding:16,display:"grid",gap:14,maxWidth:1000}}>
     <div style={{display:"flex",gap:12,flexWrap:"wrap"}}>
       <label style={{display:"grid",gap:5,flex:"1 1 200px",fontSize:12,fontWeight:800}}>Warehouse
-        <select style={field} value={warehouse} onChange={e=>{setWarehouse(e.target.value);setSelected([]);setNotice("");}}>
+        <select style={field} value={warehouse} onChange={e=>{setWarehouse(e.target.value);setSelected([]);setPrintMode("selected");setBatchIndex(0);setNotice("");}}>
           {data.warehouses.map(item=><option value={item.code} key={item.code}>{item.name}</option>)}
         </select>
       </label>
@@ -200,7 +212,7 @@ export default function PartBarcodeLabels(){
         </select>
       </label>
       <label style={{display:"grid",gap:5,minWidth:110,fontSize:12,fontWeight:800}}>Copies per selected part
-        <select style={field} value={copies} onChange={e=>setCopies(Number(e.target.value))}>
+        <select style={field} value={copies} onChange={e=>{setCopies(Number(e.target.value));setBatchIndex(0);}}>
           {[1,2,3,5,10].map(n=><option key={n} value={n}>{n}</option>)}
         </select>
       </label>
@@ -209,21 +221,30 @@ export default function PartBarcodeLabels(){
       <input type="checkbox" checked={includeBin} onChange={e=>setIncludeBin(e.target.checked)}/> Include bin location on printed labels
     </label>
     <label style={{display:"grid",gap:5,fontSize:12,fontWeight:800}}>Find parts to label
-      <input type="search" value={query} onChange={e=>{setQuery(e.target.value);setSelected([]);setNotice("");}}
+      <input type="search" value={query} onChange={e=>{setQuery(e.target.value);setSelected([]);setPrintMode("selected");setBatchIndex(0);setNotice("");}}
         placeholder="Part number, description, bin or barcode…" style={{...field,width:"100%"}}/>
     </label>
     <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center"}}>
       <button type="button" onClick={selectFiltered} style={button}>Select matching ({filtered.length})</button>
-      <button type="button" onClick={()=>{setSelected([]);setNotice("");}} style={button}>Clear selection</button>
+      <button type="button" onClick={()=>{setSelected([]);setPrintMode("selected");setNotice("");}} style={button}>Clear selection</button>
+      <button type="button" onClick={prepareAllLabels} disabled={!rows.length} style={button}>Prepare all {rows.length} labels by bin</button>
+      {printMode==="all"&&<button type="button" onClick={()=>{setPrintMode("selected");setNotice("");}} style={button}>Back to selected parts</button>}
       <button type="button" onClick={printLabels} disabled={!labelRows.length||labelRows.length>300}
         style={{...button,background:"#1f604b",color:"white",opacity:(!labelRows.length||labelRows.length>300)?0.5:1}}>
-        Print {labelRows.length} label{labelRows.length===1?"":"s"}
+        {printMode==="all"?"Print batch "+(batch.index+1)+" of "+batch.count+" ("+labelRows.length+" labels)":"Print "+labelRows.length+" label"+(labelRows.length===1?"":"s")}
       </button>
-      <strong style={{fontSize:12}}>{printable.length} parts selected</strong>
+      <strong style={{fontSize:12}}>{printMode==="all"
+       ?`Warehouse ${currentWarehouse?.name||warehouse}: parts ${batch.start+1}–${batch.end} of ${rows.length}`
+       :`${printable.length} parts selected`}</strong>
     </div>
+    {printMode==="all"&&<div style={{display:"flex",alignItems:"center",gap:9,flexWrap:"wrap",background:"#eef5ef",padding:10,borderRadius:9}}>
+      <strong style={{fontSize:13}}>Applying labels: row → shelf → part number. Unassigned bins last.</strong>
+      <button type="button" style={button} disabled={batch.index===0} onClick={()=>{setBatchIndex(batch.index-1);setNotice("");}}>Previous batch</button>
+      <button type="button" style={button} disabled={batch.index+1>=batch.count} onClick={()=>{setBatchIndex(batch.index+1);setNotice("");}}>Next batch</button>
+    </div>}
     {notice&&<p role="status" style={{padding:10,background:"#fff8e6",borderRadius:8,margin:0}}>{notice}</p>}
     <p style={{fontSize:12,color:"#53695c",margin:0}}>
-      Only the checked parts in your current search will print. Changing the search clears previous selections to prevent extra labels. A Bluetooth/USB scanner can read these labels in My Work.
+      Checked parts print in physical bin order. Prepare all labels by bin to print the entire warehouse in batches of up to 300 labels; each batch keeps the row/shelf order. Changing a search clears selected parts. A Bluetooth/USB scanner can read these labels in My Work.
       Camera scanning is also available on supported tablet browsers. Print one sample and verify with your scanner before bulk printing.
       Set the correct label paper size, 100%/Actual Size, and turn off browser Headers and Footers so dates, URLs, and page numbers do not print.
     </p>

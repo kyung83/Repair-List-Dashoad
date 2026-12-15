@@ -18,9 +18,10 @@ Existing owners stay intact:
 ## Print many labels
 1. Open **Print Barcode Labels** at the top of Inventory, or find **Barcode Labels** in Setup Home.
 2. Choose a specific warehouse (Clare, Cadillac, etc.). Labels display that warehouse's bin location.
-3. Search by part number, description, or bin. Select matching or tick individual parts.
-4. Print batches of up to 300 labels; selections are limited to 200 parts at a time.
-5. The browser remembers your last label size on that device.
+3. Search by part number, description, or bin. Select matching or tick individual parts; **selected labels are automatically sorted by physical row/shelf, then part number**. Parts with no bin location appear last.
+4. To label an entire warehouse, click **Prepare all labels by bin** (a separate, deliberate print mode). Click **Print batch 1**, apply that group to the shelves, then click **Next batch** and print the next. The search box does not restrict this mode; it includes every active, tracked part in the selected warehouse.
+5. Batches contain up to **300 physical labels** (copies count toward the limit), with no 200-part selection limit for whole-warehouse printing. Do not click Print All without checking the chosen warehouse and printer first. You can return to checked parts at any time.
+6. The browser remembers your last label size on that device.
 
 ## Technician use
 1. Open the specific truck/trailer repair in **My Work**.
