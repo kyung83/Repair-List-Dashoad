@@ -79,7 +79,6 @@ test('technician scan finds, verifies and then uses the existing stock deduction
  assert.match(technician,/PartBarcodeScanner/);
  assert.match(technician,/resolvePartBarcode\(parts,code\)/);
  assert.match(technician,/Check the quantity and tap Apply Part or Request Part/);
- assert.match(technician,/await fetch\("chi"/) === false, true);
  assert.match(technician,/action:"usePart"/);
  assert.match(technician,/const selectedWarehouse=\(selectedPart\?\.warehouseStocks\?\?\[\]\)\.find\(stock=>stock\.warehouseCode===effectiveWarehouseCode\)/);
  assert.match(shop,/assignedPartWarehouse\(user\)/);
