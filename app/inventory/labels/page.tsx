@@ -90,7 +90,9 @@ export default function PartBarcodeLabels(){
  const filtered=useMemo(()=>rows.filter(row=>[row.part.partNumber,row.part.description,row.stock.binLocation||"",partBarcodeValue(row.part.id)]
   .join(" ").toLowerCase().includes(query.trim().toLowerCase())),[rows,query]);
  const checked=new Set(selected);
- const printable=rows.filter(row=>checked.has(row.key));
+ // Only labels checked in the currently displayed results can be printed.
+ // Hidden selections must never add unexpected labels to a print job.
+ const printable=filtered.filter(row=>checked.has(row.key));
  const labelRows=printable.flatMap(row=>Array.from({length:copies},()=>row));
  const currentWarehouse=data?.warehouses.find(item=>item.code===warehouse);
 
@@ -148,7 +150,7 @@ export default function PartBarcodeLabels(){
    .barcode-desc{font-size:${sheet?"7.5pt":"9pt"}!important;}
    .barcode-meta{font-size:${sheet?"7pt":"8pt"}!important;}
    .barcode-print-item:not(:last-child){margin:0!important;}
-   ${!sheet?".barcode-print-item{break-after:page!important;page-break-after:always!important;}":""}
+   ${!sheet?".barcode-print-item:not(:last-child){break-after:page!important;page-break-after:always!important;}":""}
  }
  `;
  return <main className="inventory-barcode-labels-root" style={{background:"#f4f7f4",minHeight:"100vh",padding:"clamp(16px,3vw,38px)",color:"#1b3229"}}>
@@ -183,11 +185,11 @@ export default function PartBarcodeLabels(){
       <input type="checkbox" checked={includeBin} onChange={e=>setIncludeBin(e.target.checked)}/> Include bin location on printed labels
     </label>
     <label style={{display:"grid",gap:5,fontSize:12,fontWeight:800}}>Find parts to label
-      <input type="search" value={query} onChange={e=>setQuery(e.target.value)}
+      <input type="search" value={query} onChange={e=>{setQuery(e.target.value);setSelected([]);setNotice("");}}
         placeholder="Part number, description, bin or barcode…" style={{...field,width:"100%"}}/>
     </label>
     <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center"}}>
-      <button type="button" onClick={selectFiltered} style={button}>Select matching ({filtered.length})</button>
+      <button type="button" onClick={selectFiltered} style={button}>Select all matches ({filtered.length})</button>
       <button type="button" onClick={()=>{setSelected([]);setNotice("");}} style={button}>Clear selection</button>
       <button type="button" onClick={printLabels} disabled={!labelRows.length||labelRows.length>300}
         style={{...button,background:"#1f604b",color:"white",opacity:(!labelRows.length||labelRows.length>300)?0.5:1}}>
@@ -197,7 +199,7 @@ export default function PartBarcodeLabels(){
     </div>
     {notice&&<p role="status" style={{padding:10,background:"#fff8e6",borderRadius:8,margin:0}}>{notice}</p>}
     <p style={{fontSize:12,color:"#53695c",margin:0}}>
-      Choose parts from the current warehouse. A Bluetooth/USB scanner can read these labels in My Work.
+      Only the checked parts in your current search will print. Changing the search clears previous selections to prevent extra labels. A Bluetooth/USB scanner can read these labels in My Work.
       Camera scanning is also available on supported tablet browsers. Print one sample and verify with your scanner before bulk printing.
     </p>
     <div style={{maxHeight:460,overflowY:"auto",border:"1px solid #dce6e0",borderRadius:9}}>
