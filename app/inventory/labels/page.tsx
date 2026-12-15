@@ -18,6 +18,15 @@ const button:CSSProperties={border:"1px solid #265948",borderRadius:9,padding:"9
 const field:CSSProperties={padding:"10px 11px",fontSize:14,border:"1px solid #adc1b5",borderRadius:9,background:"white",maxWidth:"100%",boxSizing:"border-box"};
 const keyFor=(partId:number,warehouse:string)=>`${partId}:${warehouse}`;
 
+// Compress familiar bin names on the physical label only; inventory values stay unchanged.
+// E.g. "Row 3 / Shelf TOP" becomes "R3-TOP" to fit a 2.25in thermal label.
+function compactLabelBin(value:string){
+ return value.replace(/\bRow\s+([A-Za-z0-9]+)\b/gi,"R$1")
+  .replace(/\bShelf\s+/gi,"")
+  .replace(/\s*\/\s*/g,"-")
+  .replace(/\s+/g," ").trim();
+}
+
 function Code39({value}:{value:string}){
  const code=code39Bars(value);
  return <svg role="img" aria-label={`Code 39 barcode for ${value}`} viewBox={`0 0 ${code.width} 45`}
@@ -147,12 +156,12 @@ export default function PartBarcodeLabels(){
  .barcode-desc{display:-webkit-box!important;-webkit-box-orient:vertical!important;-webkit-line-clamp:2!important;
    font-size:${sheet?"8pt":format==="thermal-large"?"14pt":"10.5pt"}!important;
    font-weight:800!important;line-height:1.1!important;max-height:2.2em!important;
-   overflow:hidden!important;overflow-wrap:anywhere!important;white-space:normal!important;min-height:0!important;}
+   overflow:hidden!important;overflow-wrap:anywhere!important;white-space:normal!important;text-wrap:balance!important;min-height:0!important;}
  .barcode-code{display:block!important;width:100%!important;flex-shrink:0!important;
-   height:${sheet?".22in":format==="thermal-large"?".48in":".31in"}!important;}
+   height:${sheet?".23in":format==="thermal-large"?".56in":".37in"}!important;}
  .barcode-code svg{display:block!important;width:100%!important;height:100%!important;}
  .barcode-meta{display:flex!important;align-items:baseline!important;justify-content:space-between!important;
-   gap:5px!important;font-size:${sheet?"6.7pt":format==="thermal-large"?"9pt":"7.5pt"}!important;
+   gap:3px!important;font-size:${sheet?"6.7pt":format==="thermal-large"?"9pt":"7.2pt"}!important;
    font-weight:800!important;line-height:1.05!important;white-space:nowrap!important;flex-shrink:0!important;}
  .barcode-id{flex-shrink:0!important;}
  .barcode-location{min-width:0!important;overflow:hidden!important;text-overflow:ellipsis!important;text-align:right!important;}
@@ -238,8 +247,8 @@ export default function PartBarcodeLabels(){
       <span className="barcode-desc">{part.description}</span>
       <div className="barcode-code"><Code39 value={partBarcodeValue(part.id)}/></div>
       <span className="barcode-meta">
-        <span className="barcode-id">{partBarcodeValue(part.id)}</span>
-        <span className="barcode-location">{stock.warehouseCode}{includeBin&&stock.binLocation?` · ${stock.binLocation.split("\n")[0]}`:""}</span>
+        <span className="barcode-id">{partBarcodeValue(part.id)} ·</span>
+        <span className="barcode-location">{stock.warehouseCode}{includeBin&&stock.binLocation?` · ${compactLabelBin(stock.binLocation.split("\n")[0])}`:""}</span>
       </span>
     </div>)}
   </div>
