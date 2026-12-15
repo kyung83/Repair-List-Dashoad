@@ -57,15 +57,30 @@ export default function PartBarcodeScanner({disabled=false,onScan}:Props){
       import("@zxing/browser"),import("@zxing/library"),
     ]);
     if(sessionRef.current!==session||!runningRef.current)return;
-    const hints=new Map<import("@zxing/library").DecodeHintType,import("@zxing/library").BarcodeFormat[]>();
-    hints.set(DecodeHintType.POSSIBLE_FORMATS,[
+    const makeHints=(formats:import("@zxing/library").BarcodeFormat[])=>{
+      const hints=new Map<import("@zxing/library").DecodeHintType,import("@zxing/library").BarcodeFormat[]>();
+      hints.set(DecodeHintType.POSSIBLE_FORMATS,formats);
+      return hints;
+    };
+    // Most Northern inventory labels are Code 39, and many supplier labels
+    // use Code 128. Decode these first instead of checking seven formats
+    // on every frame. Still check EAN, UPC, and QR codes every fourth pass.
+    const quickHints=makeHints([BarcodeFormat.CODE_39,BarcodeFormat.CODE_128]);
+    const allHints=makeHints([
       BarcodeFormat.CODE_39,BarcodeFormat.CODE_128,BarcodeFormat.EAN_13,
       BarcodeFormat.EAN_8,BarcodeFormat.UPC_A,BarcodeFormat.UPC_E,BarcodeFormat.QR_CODE,
     ]);
-    const reader=new BrowserMultiFormatReader(hints,{delayBetweenScanAttempts:260});
-    const controls=await reader.decodeFromStream(stream,video,(result)=>{
-      if(sessionRef.current!==session||!runningRef.current||!result)return;
-      completeScan(result.getText());
+    const reader=new BrowserMultiFormatReader(quickHints,{delayBetweenScanAttempts:100});
+    let misses=0;
+    const controls=await reader.decodeFromStream(stream,video,(result,error)=>{
+      if(sessionRef.current!==session||!runningRef.current)return;
+      if(result){completeScan(result.getText());return;}
+      if(!error)return;
+      misses++;
+      // 3 common-format passes followed by 1 broad-format pass.
+      // Changing hints here affects the *next* frame, keeping vendor
+      // barcodes usable while speeding up our printed Code 39 labels.
+      reader.setHints(misses%4===3?allHints:quickHints);
     });
     // The technician may have pressed Stop while the decoder was loading.
     if(sessionRef.current!==session||!runningRef.current)controls.stop();
@@ -84,7 +99,7 @@ export default function PartBarcodeScanner({disabled=false,onScan}:Props){
     setOpen(true);
     try{
       const stream=await navigator.mediaDevices.getUserMedia({
-        audio:false,video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}},
+        audio:false,video:{facingMode:{ideal:"environment"},width:{ideal:960},height:{ideal:540}},
       });
       if(sessionRef.current!==session||!runningRef.current){
         stream.getTracks().forEach(track=>track.stop());
@@ -163,7 +178,7 @@ export default function PartBarcodeScanner({disabled=false,onScan}:Props){
       <video ref={videoRef} playsInline muted autoPlay
         aria-label="Camera preview for scanning part barcode"
         style={{width:"100%",maxHeight:280,objectFit:"cover",background:"#142621",borderRadius:8}}/>
-      <span style={{fontSize:12,color:"#205647",fontWeight:700}}>Hold the barcode steady in the camera view. Scan finds the part; it will not use inventory.</span>
+      <span style={{fontSize:12,color:"#205647",fontWeight:700}}>Center the bars in the view and hold still until the part appears. The scan does not change inventory.</span>
     </div>}
     <div style={{display:"flex",gap:7,flexWrap:"wrap"}}>
       <input type="text" aria-label="Barcode scan or manual part code" placeholder="Scan with scanner or type barcode…"

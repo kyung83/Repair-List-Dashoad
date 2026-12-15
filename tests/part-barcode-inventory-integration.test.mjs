@@ -85,6 +85,19 @@ test('iPhone camera scanning falls back to a bundled decoder and never posts inv
  assert.equal(lock.packages['node_modules/@zxing/library'].version,'0.21.3');
 });
 
+test('camera scanner prioritizes Northern labels with fast retries while retaining vendor barcode formats',()=>{
+ const scanner=src('app/shop/part-barcode-scanner.tsx');
+ assert.match(scanner,/delayBetweenScanAttempts:100/);
+ assert.match(scanner,/width:\{ideal:960\},height:\{ideal:540\}/);
+ assert.match(scanner,/quickHints=makeHints\(\[BarcodeFormat\.CODE_39,BarcodeFormat\.CODE_128\]\)/);
+ assert.match(scanner,/reader\.setHints\(misses%4===3\?allHints:quickHints\)/);
+ for(const format of ['CODE_39','CODE_128','EAN_13','EAN_8','UPC_A','UPC_E','QR_CODE'])
+  assert.match(scanner,new RegExp('BarcodeFormat\\.'+format));
+ assert.match(scanner,/sessionRef\.current!==session/);
+ assert.match(scanner,/completeScan\(result\.getText\(\)\)/);
+ assert.doesNotMatch(scanner,/fetch\(["']\/api\/shop/);
+});
+
 test('technician scan finds, verifies and then uses the existing stock deduction, shortage and audit path',()=>{
  const scanner=src('app/shop/part-barcode-scanner.tsx');
  const technician=src('app/shop/technician-repair-tools-v2.tsx');
