@@ -23,3 +23,11 @@ Historical breakdowns store provider name/phone snapshots, not directory IDs. Hi
 Edits, archives, restores, and deletions save the prior identity and actor in `roadside_vendor_change_log` in the same transaction as the mutation. Prior names/phones remain part of the history check even after renaming. The log deliberately has no foreign key to the directory so an explicitly deleted unused entry retains its audit. Actor references use `app_users`, not a separate users table.
 
 The original add-provider-during-breakdown endpoint retains its existing behavior, including restoring an exact existing entry when explicitly re-added. This change does not redesign that workflow.
+
+## Canada breakdowns (US workflow unchanged)
+
+The public driver **Report Breakdown** form now offers both **United States** state codes and all 13 **Canadian provinces/territories** in the manual State / Province selector. Canadian breakdowns use the same truck/trailer, driver confirmation, photos, roadside notifications, service-provider assignment, arrival, rolling, and closeout workflows. The existing `roadside_breakdowns.state` field stores the 2-letter province/territory code, so no schema or historical-row change was needed.
+
+For Geotab-confirmed submissions, `lib/breakdown-geotab-snapshot.ts` resolves either US state or Canadian province addresses (including full province names such as Ontario and Québec). Office alerts and location displays distinguish Canada, for example `Toronto, ON, Canada`. If Geotab cannot confirm an address, the driver uses the existing verified manual fallback. Do not silently treat an unknown region as a known one.
+
+The existing provider directory uses the same two-letter region field for states and provinces and accepts Canadian postal codes in its ZIP / Postal field. If a province has no provider listed yet, managers can add one as with US providers. This change does **not** convert Canadian-dollar invoices or import a Canadian roadside-vendor directory; operators should check the actual invoice currency and provider availability before financial closeout.
