@@ -24,7 +24,7 @@ test('Indiana directory contains the supplied Indiana locations', () => {
 });
 
 test('provider API requires a state and filters at the database level', () => {
-  assert.match(route, /State is required/);
+  assert.match(route, /State or province is required/);
   assert.match(route, /'state = \?'/);
   assert.match(route, /CASE WHEN lower\(city\) = lower\(\?\) THEN 0 ELSE 1 END/);
   assert.match(route, /Manager or administrator access is required/);
