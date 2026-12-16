@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { fetchJsonWithRetry } from '@/lib/fetch-json-with-retry';
+import { BREAKDOWN_US_STATES, BREAKDOWN_CANADIAN_PROVINCES, breakdownLocationLabel } from '@/lib/breakdown-regions.js';
 import DriverFollowup from './driver-followup';
 
 type UnitType = '' | 'truck' | 'trailer';
@@ -71,10 +72,6 @@ const TRUCK_POSITION_AXLES: Axle[] = [
 const TRAILER_POSITION_AXLES: Axle[] = [
   { label: 'Axle 1', positions: [{ code: 'A1L', label: 'Left' }, { code: 'A1R', label: 'Right' }] },
   { label: 'Axle 2', positions: [{ code: 'A2L', label: 'Left' }, { code: 'A2R', label: 'Right' }] },
-];
-
-const STATES = [
-  'AL','AK','AZ','AR','CA','CO','CT','DE','FL','GA','HI','ID','IL','IN','IA','KS','KY','LA','ME','MD','MA','MI','MN','MS','MO','MT','NE','NV','NH','NJ','NM','NY','NC','ND','OH','OK','OR','PA','RI','SC','SD','TN','TX','UT','VT','VA','WA','WV','WI','WY','DC',
 ];
 
 const fieldStyle: React.CSSProperties = {
@@ -353,7 +350,7 @@ export default function ReportBreakdownPage() {
               <p style={{margin:0,fontSize:12,fontWeight:900,color:'#27623f',textTransform:'uppercase'}}>Geotab found</p>
               <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(210px,1fr))',gap:14,marginTop:12}}>
                 <div><small style={{color:'#68746f',fontWeight:800}}>DRIVER</small><strong style={{display:'block',marginTop:3,fontSize:20}}>{geotabPreview.driverName}</strong></div>
-                <div><small style={{color:'#68746f',fontWeight:800}}>LOCATION</small><strong style={{display:'block',marginTop:3,fontSize:20}}>{geotabPreview.city}, {geotabPreview.state}</strong></div>
+                <div><small style={{color:'#68746f',fontWeight:800}}>LOCATION</small><strong style={{display:'block',marginTop:3,fontSize:20}}>{breakdownLocationLabel(geotabPreview.city,geotabPreview.state)}</strong></div>
               </div>
               {observedLabel(geotabPreview.observedAt)&&<p style={{margin:'10px 0 0',color:'#68746f',fontSize:12}}>Location observed {observedLabel(geotabPreview.observedAt)}</p>}
               <p style={{margin:'16px 0 8px',fontWeight:900,color:'#334155'}}>Is this driver and location correct?</p>
@@ -365,7 +362,7 @@ export default function ReportBreakdownPage() {
             {selectedUnit&&(geotabPreview.status==='unavailable'||geotabPreview.status==='error')&&<div className="easy-notice" style={{marginTop:14,borderColor:'#efb36c',background:'#fff8ed',color:'#7a4514'}}>Geotab could not safely confirm the current driver/location{geotabPreview.error?`: ${geotabPreview.error}`:'.'} Enter them below. The affected unit stays {unitType==='trailer'?'this trailer only':'this truck only'}.</div>}
             {manualFallback&&selectedUnit&&<div style={{marginTop:14,display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(230px,1fr))',gap:14}}>
               <label style={labelStyle}>{snapshotChoice==='corrected'?'Correct Driver Name *':'Driver Name *'}<input name="driverName" required defaultValue={recoveredDraft?.fields?.driverName||""} maxLength={120} autoComplete="name" style={fieldStyle}/></label>
-              <label style={labelStyle}>State *<select name="state" required defaultValue={recoveredDraft?.fields?.state||""} style={fieldStyle}><option value="" disabled>Select state</option>{STATES.map((state)=><option key={state} value={state}>{state}</option>)}</select></label>
+              <label style={labelStyle}>State / Province *<select name="state" required defaultValue={recoveredDraft?.fields?.state||""} style={fieldStyle}><option value="" disabled>Select state or province</option><optgroup label="United States">{BREAKDOWN_US_STATES.map((state)=><option key={state} value={state}>{state}</option>)}</optgroup><optgroup label="Canada">{BREAKDOWN_CANADIAN_PROVINCES.map(([code,name])=><option key={code} value={code}>{name} ({code})</option>)}</optgroup></select></label>
               <label style={labelStyle}>City *<input name="city" required defaultValue={recoveredDraft?.fields?.city||""} maxLength={120} autoComplete="address-level2" style={fieldStyle}/></label>
             </div>}
           </section>

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BreakdownRow } from '@/lib/roadside-breakdowns';
 import { breakdownBoardRows, breakdownProviderNames, UNASSIGNED_PROVIDER, type BoardSortMode, type BoardStageFilter } from '@/lib/breakdown-board-provider-sort';
 import DriverReceiptReview from './driver-receipt-review';
+import { breakdownLocationLabel } from '@/lib/breakdown-regions.js';
 import s from './breakdown-flow.module.css';
 
 type BreakdownCategory = { id:number; name:string; active:boolean; sortOrder:number; requiresPosition:boolean; requiresTireSize:boolean };
@@ -112,7 +113,7 @@ function ProviderPicker({row,value,disabled,onChange}:{row:BreakdownRow;value:Di
     </div>:null}
     {!showAdd?<>
       <label className={s.field}>Find service provider
-        <input className={s.input} value={search} onChange={event=>setSearch(event.target.value.slice(0,100))} placeholder={`Search ${state||'state'} company, city, ZIP or phone`} disabled={disabled}/>
+        <input className={s.input} value={search} onChange={event=>setSearch(event.target.value.slice(0,100))} placeholder={`Search ${state||'region'} company, city, ZIP/postal or phone`} disabled={disabled}/>
       </label>
       {loading?<div className={s.muted}>Loading providers…</div>:error?<div className={s.notice}>{error}</div>:search.trim()?<div className={s.providerResults}>
         {filtered.map(provider=><button type="button" key={provider.id} className={s.providerResult} disabled={disabled} onClick={()=>{onChange({...value,serviceProvider:provider.name,serviceProviderPhone:provider.phone});setSearch('');}}><strong>{provider.name}</strong><small>{provider.city}, {provider.state}{provider.zip?` ${provider.zip}`:''}{provider.phone?` · ${provider.phone}`:''}</small></button>)}
@@ -124,9 +125,9 @@ function ProviderPicker({row,value,disabled,onChange}:{row:BreakdownRow;value:Di
         <label className={s.field}>Company<input className={s.input} value={newProvider.name} onChange={event=>setNewProvider(current=>({...current,name:event.target.value.slice(0,160)}))}/></label>
         <label className={s.field}>Phone<input className={s.input} inputMode="tel" value={newProvider.phone} onChange={event=>setNewProvider(current=>({...current,phone:event.target.value.slice(0,40)}))}/></label>
         <label className={s.field}>City<input className={s.input} value={newProvider.city} onChange={event=>setNewProvider(current=>({...current,city:event.target.value.slice(0,120)}))}/></label>
-        <label className={s.field}>State<input className={s.input} value={newProvider.state} onChange={event=>setNewProvider(current=>({...current,state:event.target.value.replace(/[^A-Za-z]/g,'').toUpperCase().slice(0,2)}))}/></label>
+        <label className={s.field}>State / Province<input className={s.input} value={newProvider.state} onChange={event=>setNewProvider(current=>({...current,state:event.target.value.replace(/[^A-Za-z]/g,'').toUpperCase().slice(0,2)}))}/></label>
       </div>
-      <label className={s.field}>ZIP<input className={s.input} value={newProvider.zip} onChange={event=>setNewProvider(current=>({...current,zip:event.target.value.slice(0,20)}))}/></label>
+      <label className={s.field}>ZIP / Postal<input className={s.input} value={newProvider.zip} onChange={event=>setNewProvider(current=>({...current,zip:event.target.value.slice(0,20)}))}/></label>
       {addError?<div className={s.notice}>{addError}</div>:null}
       <div className={s.actions}><button type="button" className={s.orangeButton} disabled={disabled||addBusy} onClick={()=>void addProvider()}>{addBusy?'Saving…':'Save Provider'}</button><button type="button" className={s.button} disabled={addBusy} onClick={()=>setShowAdd(false)}>Cancel</button></div>
     </div>}
@@ -349,7 +350,7 @@ export default function BreakdownsPage(){
         <div>
           <button type="button" className={s.back} onClick={backToList}>← Back to Active Breakdowns</button>
           <h1 className={s.detailTitle}>Breakdown #{selected.id} <span className={breakdownStatusBadge(selected)}>{breakdownStatus(selected)}</span></h1>
-          <div className={s.detailMeta}>{unitLabel(selected)} · {selected.driver_name} · {selected.city}, {selected.state}</div>
+          <div className={s.detailMeta}>{unitLabel(selected)} · {selected.driver_name} · {breakdownLocationLabel(selected.city,selected.state)}</div>
         </div>
         <div className={s.summaryCard}>
           <div className={s.summaryItem}><span>Claimed by</span><strong>{selected.claimed_by||'Unclaimed'}</strong></div>
@@ -464,7 +465,7 @@ export default function BreakdownsPage(){
       </div>
 
       {loading?<div className={s.empty}>Loading breakdowns…</div>:!visible.length?<div className={s.empty}>No open breakdowns match this view.</div>:<>
-        <div className={s.tableWrap}><table className={s.table}><thead><tr><th>Breakdown</th><th>Unit</th><th>Our Diagnosis / Driver Report</th><th>Status</th><th>Driver</th><th>Provider / ETA</th><th>Final Cost</th><th>Updated</th><th></th></tr></thead><tbody>{visible.map(row=><tr key={row.id} onClick={()=>openBreakdown(row.id)}><td><strong>#{row.id}</strong></td><td><span className={s.unit}>{unitLabel(row)}</span><span className={s.muted}>{row.city}, {row.state}</span></td><td><strong>{row.repair_needed||'Diagnosis not entered'}</strong><span className={s.muted}>Driver: {row.repair_category}{row.description?` — ${row.description}`:''}</span></td><td><span className={breakdownStatusBadge(row)}>{breakdownStatus(row)}</span></td><td>{row.driver_name}<span className={s.muted}>{row.claimed_by?`Claimed by ${row.claimed_by}`:'Unclaimed'}</span></td><td>{row.service_provider||'Not assigned'}<span className={s.muted}>ETA {row.eta||'—'}</span></td><td><strong>{money(row.cost)}</strong></td><td>{dateTime(row.updated_at)}</td><td><button type="button" className={s.button} onClick={event=>{event.stopPropagation();openBreakdown(row.id);}}>Open</button></td></tr>)}</tbody></table></div>
+        <div className={s.tableWrap}><table className={s.table}><thead><tr><th>Breakdown</th><th>Unit</th><th>Our Diagnosis / Driver Report</th><th>Status</th><th>Driver</th><th>Provider / ETA</th><th>Final Cost</th><th>Updated</th><th></th></tr></thead><tbody>{visible.map(row=><tr key={row.id} onClick={()=>openBreakdown(row.id)}><td><strong>#{row.id}</strong></td><td><span className={s.unit}>{unitLabel(row)}</span><span className={s.muted}>{breakdownLocationLabel(row.city,row.state)}</span></td><td><strong>{row.repair_needed||'Diagnosis not entered'}</strong><span className={s.muted}>Driver: {row.repair_category}{row.description?` — ${row.description}`:''}</span></td><td><span className={breakdownStatusBadge(row)}>{breakdownStatus(row)}</span></td><td>{row.driver_name}<span className={s.muted}>{row.claimed_by?`Claimed by ${row.claimed_by}`:'Unclaimed'}</span></td><td>{row.service_provider||'Not assigned'}<span className={s.muted}>ETA {row.eta||'—'}</span></td><td><strong>{money(row.cost)}</strong></td><td>{dateTime(row.updated_at)}</td><td><button type="button" className={s.button} onClick={event=>{event.stopPropagation();openBreakdown(row.id);}}>Open</button></td></tr>)}</tbody></table></div>
         <div className={s.mobileList}>{visible.map(row=><button type="button" key={row.id} className={s.mobileCard} style={{width:'100%',textAlign:'left',cursor:'pointer'}} onClick={()=>openBreakdown(row.id)}><div className={s.mobileTop}><div><span className={s.unit}>#{row.id} · {unitLabel(row)}</span><span className={s.muted}>{row.repair_needed||'Diagnosis not entered'}</span></div><span className={breakdownStatusBadge(row)}>{breakdownStatus(row)}</span></div><div className={s.mobileMeta}><span>Driver: {row.repair_category}{row.description?` — ${row.description}`:''}</span><span>{row.service_provider||'No provider'} · ETA {row.eta||'—'}</span><span>{row.driver_name} · {dateTime(row.updated_at)}</span></div></button>)}</div>
       </>}
     </section>

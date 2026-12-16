@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers';
 import { notifyBreakdownEmailGroup, notifyBreakdownGroup } from '@/lib/notifications';
 import { resolveBreakdownGeotabSnapshot } from '@/lib/breakdown-geotab-snapshot';
 import { normalizeTirePositions } from '@/lib/tire-position-rules.js';
+import { parseBreakdownRegionCode, breakdownLocationLabel } from '@/lib/breakdown-regions.js';
 
 export type BreakdownStage = 1 | 2 | 3 | 4 | 5;
 export type UnitType = 'truck' | 'trailer';
@@ -200,7 +201,7 @@ export async function createBreakdown(input: CreateBreakdownInput) {
   const equipmentId = await resolveUnit(input.unitNumber, input.unitType);
   const manualDriver = String(input.driverName ?? '').trim().slice(0, 120);
   const manualPhone = String(input.driverPhone ?? '').trim().slice(0, 60);
-  const manualState = String(input.state ?? '').trim().toUpperCase().slice(0, 2);
+  const manualState = parseBreakdownRegionCode(input.state);
   const manualCity = String(input.city ?? '').trim().slice(0, 120);
   const wantsCorrection = input.snapshotVerification === 'corrected';
   const manualFallback = input.snapshotVerification === 'unavailable';
@@ -211,7 +212,7 @@ export async function createBreakdown(input: CreateBreakdownInput) {
   });
 
   if (wantsCorrection && !hasManualSnapshot) {
-    throw new Error('Enter the corrected driver, city, and state before submitting.');
+    throw new Error('Enter the corrected driver, city, and state/province before submitting.');
   }
   if (!geotabSnapshot && !hasManualSnapshot) {
     throw new ManualBreakdownSnapshotRequiredError();
@@ -223,6 +224,7 @@ export async function createBreakdown(input: CreateBreakdownInput) {
     : String(geotabSnapshot?.driverPhone || manualPhone).trim().slice(0, 60);
   const state = wantsCorrection ? manualState : (geotabSnapshot?.state || manualState);
   const city = wantsCorrection ? manualCity : (geotabSnapshot?.city || manualCity);
+  const displayLocation=breakdownLocationLabel(city,state);
   const snapshotSource = geotabSnapshot
     ? (wantsCorrection ? 'geotab-corrected' : 'geotab')
     : (input.driverSource === 'directory' ? 'directory-fallback' : 'manual-fallback');
@@ -234,7 +236,7 @@ export async function createBreakdown(input: CreateBreakdownInput) {
   const insertedRepair = await env.DB.prepare(`
     INSERT INTO repairs (equipment_id, title, description, status, priority, source, driver, location)
     VALUES (?, ?, ?, 'open', 'urgent', 'roadside-breakdown', ?, ?)
-  `).bind(equipmentId, title, input.description, driverName, `${city}, ${state}`).run();
+  `).bind(equipmentId, title, input.description, driverName, displayLocation).run();
   const repairId = Number(insertedRepair.meta.last_row_id ?? 0);
   if (!repairId) throw new Error('Could not create the repair record for this breakdown.');
 
@@ -288,7 +290,7 @@ export async function createBreakdown(input: CreateBreakdownInput) {
   const tireMessage = tireDetails.length
     ? `\nTires: ${tireDetails.map((item) => `${item.positionCode} - ${item.tireSize}`).join(', ')}`
     : '';
-  const message = `ROADSIDE BREAKDOWN\n\nSubmitted: ${submittedAt}\nDriver: ${driverName}${driverPhoneMessage}\n${unitLabel}: ${input.unitNumber}\nLocation: ${city}, ${state}\nCategory: ${input.repairCategory}${tireMessage}\nDescription: ${input.description}\nBreakdown #: ${breakdownId}\n\nReply ${breakdownId} to claim this breakdown.`;
+  const message = `ROADSIDE BREAKDOWN\n\nSubmitted: ${submittedAt}\nDriver: ${driverName}${driverPhoneMessage}\n${unitLabel}: ${input.unitNumber}\nLocation: ${displayLocation}\nCategory: ${input.repairCategory}${tireMessage}\nDescription: ${input.description}\nBreakdown #: ${breakdownId}\n\nReply ${breakdownId} to claim this breakdown.`;
   const tireHtml = tireDetails.length
     ? `<br><strong>Tires:</strong> ${escapeHtml(tireDetails.map((item) => `${item.positionCode} - ${item.tireSize}`).join(', '))}`
     : '';
@@ -299,7 +301,7 @@ export async function createBreakdown(input: CreateBreakdownInput) {
     `<strong>Driver:</strong> ${escapeHtml(driverName)}`,
     ...(driverPhone ? [`<strong>Driver Phone:</strong> ${escapeHtml(driverPhone)}`] : []),
     `<strong>${unitLabel}:</strong> ${escapeHtml(input.unitNumber)}`,
-    `<strong>Location:</strong> ${escapeHtml(`${city}, ${state}`)}`,
+    `<strong>Location:</strong> ${escapeHtml(displayLocation)}`,
     `<strong>Category:</strong> ${escapeHtml(input.repairCategory)}${tireHtml}`,
     `<strong>Description:</strong> ${escapeHtml(input.description)}`,
     `<strong>Breakdown #:</strong> ${breakdownId}`,

@@ -45,7 +45,7 @@ export async function GET(request: Request) {
   const query = String(url.searchParams.get('q') || '').trim().slice(0, 80);
 
   if (!state) {
-    return Response.json({ error: 'State is required.' }, { status: 400, headers: { 'cache-control': 'no-store' } });
+    return Response.json({ error: 'State or province is required.' }, { status: 400, headers: { 'cache-control': 'no-store' } });
   }
 
   const where = ['active = 1', 'state = ?'];
@@ -98,7 +98,7 @@ export async function POST(request: Request) {
 
     if (!name) throw new Error('Company name is required.');
     if (!city) throw new Error('City is required.');
-    if (!/^[A-Z]{2}$/.test(state)) throw new Error('Enter a 2-letter state abbreviation.');
+    if (!/^[A-Z]{2}$/.test(state)) throw new Error('Enter a 2-letter state/province abbreviation.');
 
     const phoneDigits = phone.replace(/\D/g, '');
     await env.DB.prepare(`

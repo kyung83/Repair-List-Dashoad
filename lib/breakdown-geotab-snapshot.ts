@@ -7,6 +7,7 @@ import {
   type GeotabClientEnv,
   type GeotabJsonRecord,
 } from './geotab-client';
+import { parseBreakdownRegionCode, breakdownRegionFromFormattedAddress } from './breakdown-regions.js';
 
 export type BreakdownUnitType = 'truck' | 'trailer';
 
@@ -70,10 +71,6 @@ export type BreakdownGeotabPreview = {
 
 const MAX_GPS_AGE_MS = 30 * 60 * 1000;
 const TRAILER_LIST_LIMIT = 50_000;
-const STATE_CODES = new Set([
-  'AL','AK','AZ','AR','CA','CO','CT','DE','FL','GA','HI','ID','IL','IN','IA','KS','KY','LA','ME','MD','MA','MI','MN','MS','MO','MT','NE','NV','NH','NJ','NM','NY','NC','ND','OH','OK','OR','PA','RI','SC','SD','TN','TX','UT','VT','VA','WA','WV','WI','WY','DC',
-]);
-
 function finiteCoordinate(value: unknown, min: number, max: number) {
   const number = Number(value);
   return Number.isFinite(number) && number >= min && number <= max ? number : null;
@@ -117,13 +114,12 @@ function displayDriverPhone(user: GeotabJsonRecord) {
 }
 
 function stateFromAddress(address: GeotabJsonRecord) {
-  const explicit = geotabText(geotabGet(address, 'state', 'State', 'province', 'Province')).trim().toUpperCase();
-  if (STATE_CODES.has(explicit)) return explicit;
-  const formatted = geotabText(geotabGet(address, 'formattedAddress', 'FormattedAddress')).toUpperCase();
-  for (const state of STATE_CODES) {
-    if (new RegExp(`(?:^|[^A-Z])${state}(?:[^A-Z]|$)`).test(formatted)) return state;
-  }
-  return '';
+  const explicit = geotabText(geotabGet(address, 'state', 'State', 'province', 'Province')).trim();
+  const code = parseBreakdownRegionCode(explicit);
+  if (code) return code;
+  const formatted = geotabText(geotabGet(address, 'formattedAddress', 'FormattedAddress'));
+  const country = geotabText(geotabGet(address, 'country', 'Country', 'countryCode', 'CountryCode'));
+  return breakdownRegionFromFormattedAddress(formatted,country);
 }
 
 function trailerUnitKey(value: unknown) {

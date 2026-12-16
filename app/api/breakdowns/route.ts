@@ -13,6 +13,7 @@ import {
   type ReportedTireDetail,
 } from '@/lib/roadside-breakdowns';
 import { notifyBreakdownInitialEmailGroup, type BreakdownEmailAttachment } from '@/lib/notifications';
+import { breakdownLocationLabel } from '@/lib/breakdown-regions.js';
 
 const SAFE_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif']);
 const VALID_SNAPSHOT_VERIFICATION = new Set(['verified', 'corrected', 'unavailable']);
@@ -240,7 +241,7 @@ export async function POST(request: Request) {
         `<strong>Driver:</strong> ${escapeHtml(actual.driver_name)}`,
         ...(actual.driver_phone ? [`<strong>Driver Phone:</strong> ${escapeHtml(actual.driver_phone)}`] : []),
         `<strong>${unitLabel}:</strong> ${escapeHtml(actual.unit)}`,
-        `<strong>Location:</strong> ${escapeHtml(`${actual.city}, ${actual.state}`)}`,
+        `<strong>Location:</strong> ${escapeHtml(breakdownLocationLabel(actual.city,actual.state))}`,
         `<strong>Category:</strong> ${escapeHtml(repairCategory)}${subcategoryHtml}${positionHtml}${tireHtml}`,
         `<strong>Description:</strong> ${escapeHtml(actual.description)}`,
         `<strong>Breakdown #:</strong> ${breakdownId}`,

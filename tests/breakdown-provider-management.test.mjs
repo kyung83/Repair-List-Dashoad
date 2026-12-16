@@ -21,7 +21,7 @@ test('provider API creates or reactivates a city/state provider safely', () => {
   assert.match(providerRoute, /export async function POST/);
   assert.match(providerRoute, /ON CONFLICT\(name, phone, city, state, zip\) DO UPDATE SET/);
   assert.match(providerRoute, /source, updated_at/);
-  assert.match(providerRoute, /Enter a 2-letter state abbreviation/);
+  assert.match(providerRoute, /Enter a 2-letter state/province abbreviation/);
 });
 
 test('manager can clear an open report as not a breakdown without deleting history', () => {
