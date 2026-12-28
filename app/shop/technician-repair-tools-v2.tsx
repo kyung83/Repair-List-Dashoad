@@ -125,14 +125,14 @@ export default function TechnicianRepairToolsV2({repairId,canWork,mode="all",com
   </section>;
 }
 
-const toolsPanel={marginTop:16,display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(300px,1fr))",gap:12} as const;
+const toolsPanel={marginTop:16,display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(300px,100%),1fr))",gap:12} as const;
 const partsOnlyPanel={display:"grid",gap:12} as const;
 const toolCard={border:"2px solid #a8bfd6",borderRadius:12,background:"#f7fbff",padding:14,display:"grid",gap:9} as const;
 const heading={display:"block",fontSize:15,color:"#2f6f60"} as const;
 const help={display:"block",marginTop:2,fontSize:11,color:"#687783"} as const;
 const textarea={width:"100%",boxSizing:"border-box" as const,padding:12,border:"1px solid #aebdca",borderRadius:9,background:"white",color:"#1b2421",fontSize:15,lineHeight:1.4,resize:"vertical" as const} as const;
 const input={width:"100%",boxSizing:"border-box" as const,padding:"12px",border:"1px solid #aebdca",borderRadius:9,background:"white",color:"#1b2421",fontSize:15} as const;
-const searchRow={display:"grid",gridTemplateColumns:"minmax(170px,1fr) 90px",gap:8} as const;
+const searchRow={display:"grid",gridTemplateColumns:"minmax(0,1fr) 90px",gap:8} as const;
 const buttonRow={display:"flex",gap:8,flexWrap:"wrap" as const} as const;
 const talkButton={border:"1px solid #9ab1c5",borderRadius:9,padding:"10px 14px",background:"#e7f1fa",color:"#2f6f60",fontWeight:900,cursor:"pointer"} as const;
 const saveButton={border:0,borderRadius:9,padding:"10px 14px",background:"#2f6f60",color:"white",fontWeight:900,cursor:"pointer"} as const;

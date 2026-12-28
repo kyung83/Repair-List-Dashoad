@@ -75,3 +75,27 @@
   .tech-shop-shell .easy-checklist{padding:18px}
   .tech-section-strip{flex-wrap:wrap;overflow:visible}
 }
+
+/* My Work: keep actions inside the available portrait width, including split screen. */
+@media(max-width:900px), (orientation:portrait) and (max-width:1100px){
+  .tech-shop-shell main{min-width:0;max-width:100%;overflow-wrap:anywhere}
+  .tech-shop-shell main :is(section,article,div,details,summary,button,input,select,textarea,video){
+    min-width:0;
+    max-width:100%;
+    box-sizing:border-box;
+  }
+  .tech-shop-shell #pilot-workspace,
+  .tech-shop-shell #pilot-workspace [role="tabpanel"],
+  .tech-shop-shell #pilot-panel-parts>section,
+  .tech-shop-shell #pilot-parts{grid-template-columns:minmax(0,1fr)}
+  .tech-shop-shell #pilot-workspace [role="tablist"]{flex-wrap:wrap}
+  .tech-shop-shell #pilot-workspace [role="tab"]{flex:1 1 auto!important;white-space:normal}
+  .tech-shop-shell #pilot-parts button{flex-wrap:wrap;white-space:normal}
+  .tech-shop-shell #pilot-parts button span{white-space:normal!important}
+  .tech-shop-shell .shop-repair-row{flex-wrap:wrap}
+  .tech-shop-shell .shop-repair-row>div:first-child{flex:1 1 180px}
+  .tech-shop-shell .shop-repair-row>div:last-child{flex:1 1 145px}
+}
+@media(max-width:700px){
+  .tech-shop-shell .shop-job-queue{grid-template-columns:minmax(0,1fr)!important}
+}
