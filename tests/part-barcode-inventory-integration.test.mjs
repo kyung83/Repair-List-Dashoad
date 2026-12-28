@@ -117,3 +117,12 @@ test('technician scan finds, verifies and then uses the existing stock deduction
  assert.match(shop,/requestPartDerived\(env\.DB/);
  assert.doesNotMatch(scanner,/\/api\/shop/);
 });
+
+test('one lookup field serves typed searches and keyboard scanners alongside the camera',()=>{
+ const scanner=src('app/shop/part-barcode-scanner.tsx');
+ const technician=src('app/shop/technician-repair-tools-v2.tsx');
+ assert.doesNotMatch(scanner,/<input|Find part|setEntry/);
+ assert.match(scanner,/Use camera/);
+ assert.equal(technician.match(/aria-label="Part lookup"/g)?.length,1);
+ assert.match(technician,/event.key!=="Enter"[\s\S]*?scannedPart\(code\)/);
+});

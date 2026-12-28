@@ -13,7 +13,6 @@ const preferredFormats=["code_39","code_128","ean_13","ean_8","upc_a","upc_e","q
 export default function PartBarcodeScanner({disabled=false,onScan}:Props){
   const [open,setOpen]=useState(false);
   const [cameraMessage,setCameraMessage]=useState("");
-  const [entry,setEntry]=useState("");
   const videoRef=useRef<HTMLVideoElement|null>(null);
   const streamRef=useRef<MediaStream|null>(null);
   const timerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
@@ -46,7 +45,6 @@ export default function PartBarcodeScanner({disabled=false,onScan}:Props){
     const value=rawValue.trim();
     if(!value||!runningRef.current)return;
     stop();
-    setEntry("");
     setCameraMessage("");
     // As before, scanning only selects the part; a technician confirms Apply Part.
     scanRef.current(value);
@@ -94,7 +92,7 @@ export default function PartBarcodeScanner({disabled=false,onScan}:Props){
     if(disabled||runningRef.current)return;
     setCameraMessage("");
     if(!navigator.mediaDevices?.getUserMedia){
-      setCameraMessage("This browser cannot open the camera. Use a Bluetooth/USB scanner or type the label code.");
+      setCameraMessage("This browser cannot open the camera. Use a Bluetooth/USB scanner in Part Lookup or search by part number.");
       return;
     }
     const session=++sessionRef.current;
@@ -164,7 +162,7 @@ export default function PartBarcodeScanner({disabled=false,onScan}:Props){
           catch(error){
             if(sessionRef.current===session){
               stop();
-              setCameraMessage(error instanceof Error?error.message:"Camera could not read barcodes. Use a scanner or enter the code.");
+              setCameraMessage(error instanceof Error?error.message:"Camera could not read barcodes. Use Part Lookup below.");
             }
           }
           return;
@@ -183,11 +181,6 @@ export default function PartBarcodeScanner({disabled=false,onScan}:Props){
     }
   }
 
-  function submit(){
-    const value=entry.trim();
-    if(!value){setCameraMessage("Enter or scan a code first.");return;}
-    setEntry("");setCameraMessage("");stop();scanRef.current(value);
-  }
 
   return <div style={{border:"1px solid #a9c5b7",background:"#f6fbf7",borderRadius:10,padding:10,display:"grid",gap:8}}>
     <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:9,flexWrap:"wrap"}}>
@@ -203,17 +196,7 @@ export default function PartBarcodeScanner({disabled=false,onScan}:Props){
         style={{width:"100%",maxHeight:280,objectFit:"cover",background:"#142621",borderRadius:8}}/>
       <span style={{fontSize:12,color:"#205647",fontWeight:700}}>Center the bars in the view and hold still until the part appears. The scan does not change inventory.</span>
     </div>}
-    <div style={{display:"flex",gap:7,flexWrap:"wrap"}}>
-      <input type="text" aria-label="Barcode scan or manual part code" placeholder="Scan with scanner or type barcode…"
-        autoComplete="off" disabled={disabled} value={entry} onChange={event=>setEntry(event.target.value)}
-        onKeyDown={event=>{if(event.key==="Enter"){event.preventDefault();submit();}}}
-        style={{flex:"1 1 185px",minWidth:0,border:"1px solid #b3c6bb",borderRadius:8,padding:"10px",fontSize:15}}/>
-      <button type="button" disabled={disabled||!entry.trim()} onClick={submit}
-        style={{padding:"9px 12px",background:"#fff",border:"1px solid #879f91",borderRadius:8,fontWeight:800,cursor:"pointer"}}>
-        Find part
-      </button>
-    </div>
-    <span style={{fontSize:11,color:"#566e60"}}>Use the printed Northern barcode, or scan an existing part number/cross-reference. Scanning finds the part; it does not subtract stock until you confirm Apply Part.</span>
+    <span style={{fontSize:11,color:"#566e60"}}>Scanning finds the part. Check quantity before applying it.</span>
     {cameraMessage&&<span role="status" style={{fontSize:12,color:"#9a431c",fontWeight:750}}>{cameraMessage}</span>}
   </div>;
 }
