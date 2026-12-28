@@ -48,7 +48,7 @@ function numericRepairId(value: unknown) {
 }
 
 function deferred(status: unknown) {
-  return String(status ?? '').toLowerCase().startsWith('deferred to next');
+  return String(status ?? '').trim().toLowerCase().startsWith('deferred');
 }
 
 function completed(status: unknown) {
@@ -305,6 +305,7 @@ async function startLaborSession(user:SessionUser, technician:Technician, id:num
           SELECT 1 FROM repair_team_members team WHERE team.repair_id=repairs.id AND team.technician_id=?
         ))
         AND lower(COALESCE(status,'')) NOT LIKE '%complete%'
+        AND lower(trim(COALESCE(status,''))) NOT LIKE 'deferred%'
     `).bind(technician.id, technician.name, id, technician.id,technician.id),
     env.DB.prepare(`
       INSERT INTO repair_labor_timers (user_id, repair_id, technician_id, notes)
@@ -313,6 +314,7 @@ async function startLaborSession(user:SessionUser, technician:Technician, id:num
           SELECT 1 FROM repair_team_members team WHERE team.repair_id=r.id AND team.technician_id=?
         ))
         AND lower(COALESCE(r.status,'')) NOT LIKE '%complete%'
+        AND lower(trim(COALESCE(r.status,''))) NOT LIKE 'deferred%'
     `).bind(user.id, technician.id, notes, id, technician.id,technician.id),
   ]);
   if (Number(results[1]?.meta.changes ?? 0) === 0) throw new Error('Labor could not be started for that repair.');
@@ -331,6 +333,7 @@ async function nextSensibleRepair(currentId:number, technicianId:number) {
     LEFT JOIN equipment e ON e.id = r.equipment_id
     WHERE r.equipment_id = ? AND r.id <> ?
       AND lower(COALESCE(r.status,'')) NOT LIKE '%complete%'
+      AND lower(trim(COALESCE(r.status,''))) NOT LIKE 'deferred%'
       AND lower(trim(COALESCE(r.status,''))) <> 'waiting on part'
       AND (r.technician_id IS NULL OR r.technician_id = ?)
     ORDER BY CASE WHEN r.technician_id = ? THEN 0 ELSE 1 END,
@@ -343,7 +346,13 @@ async function nextSensibleRepair(currentId:number, technicianId:number) {
 async function startNextIfAvailable(user:SessionUser, technician:Technician, currentId:number) {
   const next = await nextSensibleRepair(currentId, technician.id);
   if (!next) return null;
-  await startLaborSession(user,technician,next.id);
+  try {
+    await startLaborSession(user,technician,next.id);
+  } catch (error) {
+    // The previous repair is already saved if dispatch deferred the next one mid-switch.
+    if (await isDeferredRepair(next.id)) return null;
+    throw error;
+  }
   return next;
 }
 
