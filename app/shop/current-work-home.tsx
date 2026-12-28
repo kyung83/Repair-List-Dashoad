@@ -2,7 +2,7 @@
 
 import RepairTeamPanel from './repair-team-panel';
 
-import {useEffect,useState,type ReactNode} from "react";
+import {useEffect,useRef,useState,type ReactNode} from "react";
 import MaintenanceChecklistPanel from "./maintenance-checklist-panel";
 import FoundRepairControl from "./found-repair-control";
 import RepairPhotoControl from "./repair-photo-control";
@@ -57,6 +57,34 @@ export default function CurrentWorkHome(props:Props){
   const noUnit=!String(repair.unit||timer.unit||"").trim();
   const unitHref=noUnit?"":`/unit?unit=${encodeURIComponent(repair.unit)}`;
   const repairMine=technicianId!==null&&(repair.technicianId===technicianId||(repair.teamIds||[]).includes(technicianId));
+  const selectedToolManually=useRef(false);
+  useEffect(()=>{
+    selectedToolManually.current=false;
+    if(!pilot||!repairMine)return;
+    let cancelled=false;
+    async function openInspection(){
+      const repairId=repair.id;
+      const response=await fetch(`/api/maintenance-checklist?repairId=${encodeURIComponent(repairId)}`,{cache:"no-store"});
+      if(!response.ok||cancelled)return;
+      const inspection=await response.json();
+      if(cancelled||!["pm","annual"].includes(inspection.eventType)||inspection.status==="completed")return;
+      if(inspection.started===false&&inspection.status==="not_started"){
+        // If starting fails, the inspection panel still offers a manual retry.
+        await fetch("/api/maintenance-checklist",{
+          method:"POST",headers:{"content-type":"application/json"},
+          body:JSON.stringify({action:"startChecklist",repairId})
+        }).catch(()=>undefined);
+      }
+      if(cancelled||selectedToolManually.current)return;
+      setVisitedPilotTools(current=>current.includes("checklist")?current:[...current,"checklist"]);
+      setPilotTool("checklist");
+      window.requestAnimationFrame(()=>{
+        if(!cancelled&&!selectedToolManually.current)document.getElementById("pilot-panel-checklist")?.scrollIntoView({block:"start"});
+      });
+    }
+    void openInspection().catch(()=>undefined);
+    return()=>{cancelled=true};
+  },[pilot,repairMine,repair.id,timer.startedAt]);
   const otherRepairs=unitRepairs.filter(item=>item.id!==timer.repairId);
   const visibleOtherRepairs=noUnit?[]:otherRepairs;
 
@@ -116,7 +144,7 @@ export default function CurrentWorkHome(props:Props){
           </div>}
           <div style={miniCard}><strong style={miniTitle}>Labor Summary</strong><div style={laborGrid}><div><span>Current {noUnit?"Work":"Repair"} Time</span><strong style={liveTime}><ElapsedTime startedAt={timer.startedAt}/></strong></div><div><span>{pilot?"Saved Labor (excludes current timer)":`Total Hours ${noUnit?"on Work Order":"on Unit"}`}</span><strong style={hours}>{repair.laborHours.toFixed(2)} hrs</strong></div></div></div>
         </section>);
-  const maintenanceBlock=repairMine?(<MaintenanceChecklistPanel repairId={repair.id} canWork compact={pilot} showNotes={!pilot} active={!pilot||pilotTool==="checklist"}>
+  const maintenanceBlock=repairMine?(<MaintenanceChecklistPanel key={repair.id} repairId={repair.id} canWork compact={pilot} showNotes={!pilot} active={!pilot||pilotTool==="checklist"}>
     {!pilot&&partsAndLaborPanel}
   </MaintenanceChecklistPanel>):null;
 
@@ -192,7 +220,7 @@ export default function CurrentWorkHome(props:Props){
         <nav aria-label="Work tools" role="tablist" style={pilotNav}>
           {(["notes","parts","photos","checklist","history"] as const).map(tool=><button
             key={tool} id={`pilot-tab-${tool}`} type="button" role="tab" aria-selected={pilotTool===tool} aria-controls={`pilot-panel-${tool}`}
-            onClick={()=>{setPilotTool(tool);setVisitedPilotTools(current=>current.includes(tool)?current:[...current,tool])}} style={{...pilotNavButton,...(pilotTool===tool?pilotNavSelected:{})}}>
+            onClick={()=>{setPilotTool(tool);setVisitedPilotTools(current=>current.includes(tool)?current:[...current,tool]);selectedToolManually.current=true}} style={{...pilotNavButton,...(pilotTool===tool?pilotNavSelected:{})}}>
             {tool==="checklist"?"Checklist / Review":tool.charAt(0).toUpperCase()+tool.slice(1)}
           </button>)}
         </nav>

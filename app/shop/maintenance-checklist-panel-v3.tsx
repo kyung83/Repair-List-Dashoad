@@ -15,7 +15,7 @@ export default function MaintenanceChecklistPanelV3(props:Props){
   const[checklist,setChecklist]=useState<ChecklistData|null>(null);
   const[inspectionOpen,setInspectionOpen]=useState(false);
 
-  useEffect(()=>{setInspectionOpen(false);setChecklist(null)},[props.repairId]);
+  useEffect(()=>{setInspectionOpen(Boolean(props.compact&&props.canWork));setChecklist(null)},[props.repairId,props.compact,props.canWork]);
 
   useEffect(()=>{
     if(props.active===false)return;
@@ -57,7 +57,7 @@ export default function MaintenanceChecklistPanelV3(props:Props){
     </section>}
     {checklist?.eventType==='pm'&&checklist.equipmentType==='trailer'&&<TrailerAnnualShortcut pmRepairId={props.repairId} canWork={props.canWork} active={props.active!==false}/>}
     {inspectionOpen&&showTires&&<PmSheetDetails repairId={props.repairId} canWork={props.canWork} tiresOnly/>}
-    {inspectionOpen&&<MaintenanceChecklistPanelV2 {...props}/>} 
+    {checklist&&inspectionOpen&&<MaintenanceChecklistPanelV2 {...props}/>}
     {props.showNotes!==false&&(props.compact?<div id="pilot-notes" style={{scrollMarginTop:74}}><TechnicianRepairTools repairId={props.repairId} canWork={props.canWork} mode="notes" compact={props.compact}/></div>:<TechnicianRepairTools repairId={props.repairId} canWork={props.canWork} mode="notes" compact={props.compact}/>)}
     {props.children}
     <TechnicianRepairReview repairId={props.repairId} canWork={props.canWork} checklist={checklist}/>
