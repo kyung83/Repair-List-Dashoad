@@ -278,7 +278,7 @@ async function stopLaborSession(
   return { repairId:Number(timer.repair_id), hours:elapsedHours, rate };
 }
 
-async function startLaborSession(user:SessionUser, technician:Technician, id:number, notesValue:unknown='') {
+async function startLaborSession(user:SessionUser, technician:Technician, id:number, manualDeferred=false) {
   const repair = await loadRepairUnit(id);
   if (completed(repair.status)) throw new Error('Completed repairs cannot be opened for labor.');
   if (repair.technician_id !== null && Number(repair.technician_id) !== technician.id
@@ -291,22 +291,23 @@ async function startLaborSession(user:SessionUser, technician:Technician, id:num
     throw new Error('Labor is already running. The software must save that repair before switching.');
   }
 
-  const notes = String(notesValue ?? '').trim().slice(0,500);
+  const notes = '';
   const wasUnassigned = repair.technician_id === null;
   const results = await env.DB.batch([
     env.DB.prepare(`
       UPDATE repairs
       SET technician_id = COALESCE(technician_id, ?),
           driver = CASE WHEN technician_id IS NULL THEN ? ELSE driver END,
-          status = CASE WHEN lower(trim(COALESCE(status,''))) = 'waiting on part' THEN 'Open' ELSE status END,
+          status = CASE WHEN lower(trim(COALESCE(status,''))) LIKE 'deferred%' THEN 'Assigned'
+                        WHEN lower(trim(COALESCE(status,''))) = 'waiting on part' THEN 'Open' ELSE status END,
           updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
         AND (technician_id IS NULL OR technician_id = ? OR EXISTS (
           SELECT 1 FROM repair_team_members team WHERE team.repair_id=repairs.id AND team.technician_id=?
         ))
         AND lower(COALESCE(status,'')) NOT LIKE '%complete%'
-        AND lower(trim(COALESCE(status,''))) NOT LIKE 'deferred%'
-    `).bind(technician.id, technician.name, id, technician.id,technician.id),
+        AND (lower(trim(COALESCE(status,''))) NOT LIKE 'deferred%' OR ? = 1)
+    `).bind(technician.id, technician.name, id, technician.id,technician.id,manualDeferred ? 1 : 0),
     env.DB.prepare(`
       INSERT INTO repair_labor_timers (user_id, repair_id, technician_id, notes)
       SELECT ?, r.id, ?, ? FROM repairs r
@@ -316,6 +317,12 @@ async function startLaborSession(user:SessionUser, technician:Technician, id:num
         AND lower(COALESCE(r.status,'')) NOT LIKE '%complete%'
         AND lower(trim(COALESCE(r.status,''))) NOT LIKE 'deferred%'
     `).bind(user.id, technician.id, notes, id, technician.id,technician.id),
+    ...(manualDeferred ? [env.DB.prepare(`
+      UPDATE pm_next_repairs SET status='attached',target_repair_id=repair_id,
+        attached_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP
+      WHERE repair_id=? AND status='pending' AND target_repair_id IS NULL
+        AND EXISTS (SELECT 1 FROM repair_labor_timers WHERE repair_id=? AND user_id=?)
+    `).bind(id,id,user.id)] : []),
   ]);
   if (Number(results[1]?.meta.changes ?? 0) === 0) throw new Error('Labor could not be started for that repair.');
   if (wasUnassigned) await repairJobEvent(id,user.id,technician.id,'claimed',`${technician.name} claimed the repair while opening the unit workspace.`);
@@ -379,12 +386,12 @@ async function handleStartUnit(request:Request, body:Record<string,unknown>) {
     if (!isSameUnit(activeRepair,target)) throw new Error('Finish working on the current unit before opening a different unit.');
     if (Number(existing.repair_id) !== id) {
       const stopped = await stopLaborSession(user,technician,Number(existing.repair_id),true,'Switched repairs on the same unit.');
-      await startLaborSession(user,technician,id);
+      await startLaborSession(user,technician,id,body.manualDeferred===true);
       return { ok:true, repairId:`repair-${id}`, previousRepairId:`repair-${stopped!.repairId}`, hours:stopped!.hours, laborStarted:true, switched:true };
     }
     return { ok:true, repairId:`repair-${id}`, alreadyRunning:true };
   }
-  await startLaborSession(user,technician,id);
+  await startLaborSession(user,technician,id,body.manualDeferred===true);
   return { ok:true, repairId:`repair-${id}`, laborStarted:true };
 }
 
@@ -396,7 +403,7 @@ async function handleSwitchRepair(request:Request, body:Record<string,unknown>) 
   if (!id) throw new Error('Choose a repair.');
   const timer = await activeTimer(user.id);
   if (!timer) {
-    await startLaborSession(user,technician,id);
+    await startLaborSession(user,technician,id,body.manualDeferred===true);
     return { ok:true, repairId:`repair-${id}`, laborStarted:true };
   }
   if (Number(timer.repair_id) === id) return { ok:true, repairId:`repair-${id}`, alreadyRunning:true };
@@ -404,7 +411,7 @@ async function handleSwitchRepair(request:Request, body:Record<string,unknown>) 
   const target = await loadRepairUnit(id);
   if (!isSameUnit(current,target)) throw new Error('Use Done Working on Unit before moving to another unit.');
   const stopped = await stopLaborSession(user,technician,Number(timer.repair_id),true,'Switched repairs on the same unit.');
-  await startLaborSession(user,technician,id);
+  await startLaborSession(user,technician,id,body.manualDeferred===true);
   return { ok:true, repairId:`repair-${id}`, previousRepairId:`repair-${stopped!.repairId}`, hours:stopped!.hours, laborStarted:true, switched:true };
 }
 
@@ -587,7 +594,8 @@ export async function GET(request: Request) {
     teamByRepair.set(Number(row.repair_id),ids);
   }
   const yards = await equipmentYards();
-  let repairs = (payload.repairs ?? []).filter((repair) => !deferred(repair.status))
+  const myWorkQueue = new URL(request.url).searchParams.get('view') === 'queue';
+  let repairs = (payload.repairs ?? []).filter((repair) => myWorkQueue || !deferred(repair.status))
     .map(repair=>({...repair,teamIds:teamByRepair.get(numericRepairId(repair.id))||[]}));
 
   let shopWarehouse:AssignedWarehouse|null=null;
@@ -666,7 +674,8 @@ export async function POST(request: Request) {
   let body: Record<string, unknown> | null = null;
   try {
     body = await clone.json() as Record<string, unknown>;
-    if (await isDeferredRepair(body.repairId ?? body.id)) {
+    const manualStart = body.manualDeferred===true && (body.action==='startUnit'||body.action==='switchRepair');
+    if (!manualStart && await isDeferredRepair(body.repairId ?? body.id)) {
       return Response.json({ error: 'This repair is saved for a future PM/Annual and is not active shop work yet.' }, { status: 400 });
     }
     const yardError = await validateYardPickup(request.clone(), body);

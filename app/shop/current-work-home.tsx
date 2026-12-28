@@ -45,7 +45,7 @@ function ElapsedTime({startedAt}:{startedAt:string}){
   return <>{duration(startedAt,now)}</>;
 }
 function numberText(value:number){return Number.isInteger(value)?String(value):value.toFixed(2).replace(/0+$/,"").replace(/\.$/,"")}
-function state(repair:Repair,activeId:string){if(repair.id===activeId)return "WORKING NOW";if(repair.status.trim().toLowerCase()==="waiting on part")return "WAITING ON PART";return "OPEN"}
+function state(repair:Repair,activeId:string){if(repair.id===activeId)return "WORKING NOW";if(repair.status.trim().toLowerCase().startsWith("deferred"))return "START DEFERRED REPAIR";if(repair.status.trim().toLowerCase()==="waiting on part")return "WAITING ON PART";return "OPEN"}
 
 export default function CurrentWorkHome(props:Props){
   const {timer,repair,unitRepairs,requests,technicianId,busy}=props;
